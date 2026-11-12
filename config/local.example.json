@@ -1,0 +1,5 @@
+{
+  "piper_package": "assets/local/piper/src/piper_description",
+  "sg100_right": "../sg100-isaac-live/src/manus-sg100-teleop/wsl/sg100_mujoco/sg100_hands/right",
+  "font": ".cache/fonts/root/usr/share/fonts/truetype/wqy/wqy-microhei.ttc"
+}

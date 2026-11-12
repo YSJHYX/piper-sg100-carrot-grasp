@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "status": "CPU static preview only; Isaac and physical grasp have NOT run",
+  "units": {"length": "metre", "angle": "radian", "up_axis": "+Z"},
+  "table": {"size_m": [1.1, 0.85, 0.04], "center_m": [0.25, 0.0, 0.70], "top_z_m": 0.72, "asset_type": "temporary procedural box"},
+  "piper": {
+    "base_xyz_m": [0.0, 0.0, 0.72], "base_rpy_rad": [0, 0, 0],
+    "joint_positions_rad": {"joint1": 0.0, "joint2": 1.70, "joint3": -1.65, "joint4": 0.0, "joint5": 1.15, "joint6": 1.5707963267948966},
+    "flange_link": "link6", "mesh_scale": [1, 1, 1],
+    "omit_original_gripper_links": ["gripper_base", "link7", "link8"]
+  },
+  "mount": {
+    "parent_frame": "piper/link6", "child_frame": "sg100/base_link",
+    "convention": "T_parent_child maps child coordinates into parent coordinates; R = Rz(yaw) Ry(pitch) Rx(roll)",
+    "xyz_m": [0, 0, 0.08087], "rpy_rad": [0, 0, 0],
+    "spacer_radius_m": 0.023,
+    "status": "temporary coaxial spacer, NOT a manufacturer-approved adapter or validated bolt pattern",
+    "rationale": "SG100 wrist circular section is near base z=0; rear appendage extends to z=-0.07086875 m at y about +0.0375 m. Spacer leaves about 10 mm axial clearance for that appendage."
+  },
+  "sg100": {
+    "side": "right", "mesh_scale": [1, 1, 1], "kinematic_source": "corrected right hand.xml body and collision-geom frames",
+    "joint_positions_rad": {"thumb_j1": 0, "thumb_j2": 0, "thumb_j3": 0, "index_j1": 0, "index_j2": 0, "index_j3": 0, "middle_j1": 0, "middle_j2": 0, "little_j1": 0, "little_j2": 0, "little_j3": 0},
+    "note": "Open pregrasp. +Z extends fingers; palm approximately lies in local XZ plane. Original STL triangles, not mirrored left-hand substitutes."
+  },
+  "carrot": {
+    "asset_type": "temporary procedural tapered convex solid, NOT a scanned carrot",
+    "center_xy_m": [0.43, 0.01], "length_m": 0.18, "base_radius_m": 0.018, "tip_radius_m": 0.004,
+    "axis_world": [0, 1, 0], "placement": "translate lowest generated vertex exactly to table.top_z_m",
+    "future_physics": {"mass_kg": 0.08, "gravity_m_s2": 9.81, "collision": "convex hull", "friction_candidate": 0.8, "status": "parameters only; not instantiated or validated"}
+  },
+  "cameras": {
+    "main": {"eye_m": [1.25, -1.5, 1.95], "target_m": [0.24, 0.0, 0.94], "horizontal_span_m": 1.12},
+    "wrist": {"eye_m": [0.90, -0.75, 1.55], "target_m": [0.41, 0.01, 0.98], "horizontal_span_m": 0.68}
+  },
+  "render": {"width": 1800, "height": 1250, "supersampling": 1.5, "backend": "NumPy + Numba CPU triangle z-buffer + Pillow; no OpenGL, Vulkan, CUDA, Isaac or physics"}
+}

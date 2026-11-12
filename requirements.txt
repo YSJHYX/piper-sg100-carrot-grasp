@@ -1,0 +1,5 @@
+numpy==2.2.6
+scipy==1.15.3
+trimesh==4.6.13
+Pillow==11.3.0
+numba==0.61.2

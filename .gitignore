@@ -1,0 +1,10 @@
+.venv/
+.cache/
+__pycache__/
+assets/local/
+config/local.json
+previews/*.png
+previews/*.json
+!previews/README.md
+!previews/scene_preview.png
+!previews/wrist_closeup.png
