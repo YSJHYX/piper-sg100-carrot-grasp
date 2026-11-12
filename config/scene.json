@@ -1,36 +1,243 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "status": "CPU static preview only; Isaac and physical grasp have NOT run",
-  "units": {"length": "metre", "angle": "radian", "up_axis": "+Z"},
-  "table": {"size_m": [1.1, 0.85, 0.04], "center_m": [0.25, 0.0, 0.70], "top_z_m": 0.72, "asset_type": "temporary procedural box"},
+  "units": {
+    "length": "metre",
+    "angle": "radian",
+    "up_axis": "+Z"
+  },
+  "table": {
+    "size_m": [
+      1.1,
+      0.85,
+      0.04
+    ],
+    "center_m": [
+      0.25,
+      0.0,
+      0.7
+    ],
+    "top_z_m": 0.72,
+    "asset_type": "temporary procedural box"
+  },
   "piper": {
-    "base_xyz_m": [0.0, 0.0, 0.72], "base_rpy_rad": [0, 0, 0],
-    "joint_positions_rad": {"joint1": 0.0, "joint2": 1.70, "joint3": -1.65, "joint4": 0.0, "joint5": 1.15, "joint6": 1.5707963267948966},
-    "flange_link": "link6", "mesh_scale": [1, 1, 1],
-    "omit_original_gripper_links": ["gripper_base", "link7", "link8"]
+    "base_xyz_m": [
+      0.0,
+      0.0,
+      0.72
+    ],
+    "base_rpy_rad": [
+      0,
+      0,
+      0
+    ],
+    "joint_positions_rad": {
+      "joint1": 0.0,
+      "joint2": 1.7,
+      "joint3": -1.65,
+      "joint4": 0.0,
+      "joint5": 1.15,
+      "joint6": 1.5707963267948966
+    },
+    "flange_link": "link6",
+    "mesh_scale": [
+      1,
+      1,
+      1
+    ],
+    "omit_original_gripper_links": [
+      "gripper_base",
+      "link7",
+      "link8"
+    ]
   },
   "mount": {
-    "parent_frame": "piper/link6", "child_frame": "sg100/base_link",
+    "parent_frame": "piper/link6",
+    "child_frame": "sg100/base_link",
     "convention": "T_parent_child maps child coordinates into parent coordinates; R = Rz(yaw) Ry(pitch) Rx(roll)",
-    "xyz_m": [0, 0, 0.08087], "rpy_rad": [0, 0, 0],
+    "xyz_m": [
+      0,
+      0,
+      0.08087
+    ],
+    "rpy_rad": [
+      0,
+      0,
+      0
+    ],
     "spacer_radius_m": 0.023,
     "status": "temporary coaxial spacer, NOT a manufacturer-approved adapter or validated bolt pattern",
     "rationale": "SG100 wrist circular section is near base z=0; rear appendage extends to z=-0.07086875 m at y about +0.0375 m. Spacer leaves about 10 mm axial clearance for that appendage."
   },
   "sg100": {
-    "side": "right", "mesh_scale": [1, 1, 1], "kinematic_source": "corrected right hand.xml body and collision-geom frames",
-    "joint_positions_rad": {"thumb_j1": 0, "thumb_j2": 0, "thumb_j3": 0, "index_j1": 0, "index_j2": 0, "index_j3": 0, "middle_j1": 0, "middle_j2": 0, "little_j1": 0, "little_j2": 0, "little_j3": 0},
+    "side": "right",
+    "mesh_scale": [
+      1,
+      1,
+      1
+    ],
+    "kinematic_source": "corrected right hand.xml body and collision-geom frames",
+    "joint_positions_rad": {
+      "thumb_j1": 0,
+      "thumb_j2": 0,
+      "thumb_j3": 0,
+      "index_j1": 0,
+      "index_j2": 0,
+      "index_j3": 0,
+      "middle_j1": 0,
+      "middle_j2": 0,
+      "little_j1": 0,
+      "little_j2": 0,
+      "little_j3": 0
+    },
     "note": "Open pregrasp. +Z extends fingers; palm approximately lies in local XZ plane. Original STL triangles, not mirrored left-hand substitutes."
   },
   "carrot": {
     "asset_type": "temporary procedural tapered convex solid, NOT a scanned carrot",
-    "center_xy_m": [0.43, 0.01], "length_m": 0.18, "base_radius_m": 0.018, "tip_radius_m": 0.004,
-    "axis_world": [0, 1, 0], "placement": "translate lowest generated vertex exactly to table.top_z_m",
-    "future_physics": {"mass_kg": 0.08, "gravity_m_s2": 9.81, "collision": "convex hull", "friction_candidate": 0.8, "status": "parameters only; not instantiated or validated"}
+    "center_xy_m": [
+      0.43,
+      0.01
+    ],
+    "length_m": 0.18,
+    "base_radius_m": 0.018,
+    "tip_radius_m": 0.004,
+    "axis_world": [
+      0,
+      1,
+      0
+    ],
+    "placement": "translate lowest generated vertex exactly to table.top_z_m",
+    "future_physics": {
+      "mass_kg": 0.08,
+      "gravity_m_s2": 9.81,
+      "collision": "convex hull",
+      "friction_candidate": 0.8,
+      "status": "parameters only; not instantiated or validated"
+    }
   },
-  "cameras": {
-    "main": {"eye_m": [1.25, -1.5, 1.95], "target_m": [0.24, 0.0, 0.94], "horizontal_span_m": 1.12},
-    "wrist": {"eye_m": [0.90, -0.75, 1.55], "target_m": [0.41, 0.01, 0.98], "horizontal_span_m": 0.68}
+  "render": {
+    "width": 1800,
+    "height": 1250,
+    "supersampling": 1.5,
+    "backend": "NumPy + Numba CPU triangle z-buffer + Pillow; no OpenGL, Vulkan, CUDA, Isaac or physics"
   },
-  "render": {"width": 1800, "height": 1250, "supersampling": 1.5, "backend": "NumPy + Numba CPU triangle z-buffer + Pillow; no OpenGL, Vulkan, CUDA, Isaac or physics"}
+  "display_views": {
+    "main": {
+      "eye_m": [
+        1.25,
+        -1.5,
+        1.95
+      ],
+      "target_m": [
+        0.24,
+        0.0,
+        0.94
+      ],
+      "horizontal_span_m": 1.12
+    },
+    "wrist": {
+      "eye_m": [
+        0.9,
+        -0.75,
+        1.55
+      ],
+      "target_m": [
+        0.41,
+        0.01,
+        0.98
+      ],
+      "horizontal_span_m": 0.68
+    },
+    "camera_overview": {
+      "eye_m": [
+        1.6312915252664377,
+        -1.7932432902217588,
+        1.9616392157254539
+      ],
+      "target_m": [
+        0.3812915252664376,
+        -0.0932432902217587,
+        0.9416392157254541
+      ],
+      "horizontal_span_m": 2.25
+    }
+  },
+  "observation_cameras": {
+    "convention": "T_parent_optical maps optical coordinates into parent. Optical +X=image right, +Y=image down, +Z=forward. R=Rz(yaw)Ry(pitch)Rx(roll). Pinhole, square pixels, zero lens distortion. All extrinsics fixed in the named parent; no world-target re-aiming during FK.",
+    "fixed_head": {
+      "name": "固定相机 / FIXED_HEAD",
+      "parent_frame": "world",
+      "xyz_m": [
+        0.9,
+        -0.5,
+        1.27
+      ],
+      "rpy_rad": [
+        -2.032664650194204,
+        0.0,
+        0.8329812666744318
+      ],
+      "horizontal_fov_deg": 68.0,
+      "resolution_px": [
+        1280,
+        960
+      ],
+      "near_m": 0.01,
+      "far_m": 3.0,
+      "housing_size_m": [
+        0.065,
+        0.04,
+        0.035
+      ],
+      "frustum_display_depth_m": 1.0,
+      "color_rgb": [
+        35,
+        143,
+        201
+      ]
+    },
+    "wrist": {
+      "name": "腕部相机 / WRIST",
+      "parent_frame": "piper/link6",
+      "xyz_m": [
+        0,
+        -0.105,
+        0.035
+      ],
+      "rpy_rad": [
+        -0.061989441194520045,
+        0,
+        0
+      ],
+      "horizontal_fov_deg": 75.0,
+      "resolution_px": [
+        1280,
+        960
+      ],
+      "near_m": 0.01,
+      "far_m": 2.0,
+      "housing_size_m": [
+        0.05,
+        0.035,
+        0.03
+      ],
+      "bracket_anchor_in_parent_m": [
+        0,
+        0,
+        0.035
+      ],
+      "frustum_display_depth_m": 0.35,
+      "color_rgb": [
+        40,
+        163,
+        113
+      ]
+    },
+    "validation_pose": {
+      "description": "Same world scene; rotate joint6 by +0.25 rad, keeping both cameras rigidly attached to their configured parents.",
+      "joint_overrides_rad": {
+        "joint6": 1.8207963267948966
+      }
+    }
+  }
 }

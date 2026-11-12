@@ -174,7 +174,7 @@ def main() -> None:
     if not font.is_file():raise FileNotFoundError('Configure a local Chinese font in config/local.json')
     meshes,check,flange=scene(cfg,local)
     for key,filename,title in [('main','scene_preview.png','PiPER + SG100  /  胡萝卜预抓取场景'),('wrist','wrist_closeup.png','腕部近景  /  SG100 与 PiPER 法兰')]:
-        render(meshes,cfg['cameras'][key],cfg,font,title,ROOT/'previews'/filename)
+        render(meshes,cfg['display_views'][key],cfg,font,title,ROOT/'previews'/filename)
     (ROOT/'previews/geometry_check.json').write_text(json.dumps(check,indent=2,ensure_ascii=False)+'\n')
     if args.copy_to:
         args.copy_to.parent.mkdir(exist_ok=True,parents=True)

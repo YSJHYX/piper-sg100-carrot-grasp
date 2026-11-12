@@ -8,3 +8,6 @@ previews/*.json
 !previews/README.md
 !previews/scene_preview.png
 !previews/wrist_closeup.png
+!previews/camera_overview.png
+!previews/fixed_camera_view.png
+!previews/wrist_camera_view.png
