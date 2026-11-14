@@ -1,30 +1,10 @@
-"""CPU pinhole observations, camera placement overview, and rigid-mount checks."""
-import argparse
-from copy import deepcopy
-import json
+"""Shared CPU pinhole observation primitives: intrinsics, raster, visibility."""
 from pathlib import Path
 
 import numpy as np
 from numba import njit
 from PIL import Image, ImageDraw, ImageFont
-from scipy.spatial.transform import Rotation
 import trimesh
-
-from geometry import points, transform
-from preview import ROOT, render, scene
-
-CAMERA_KEYS = ('fixed_head', 'wrist')
-
-
-def camera_poses(cfg: dict, flange: np.ndarray) -> dict:
-    poses = {}
-    for key in CAMERA_KEYS:
-        spec = cfg['observation_cameras'][key]
-        parent = np.eye(4) if spec['parent_frame'] == 'world' else flange
-        if spec['parent_frame'] not in ['world', 'piper/link6']:
-            raise ValueError('Unsupported camera parent: ' + spec['parent_frame'])
-        poses[key] = parent @ transform(spec['xyz_m'], spec['rpy_rad'])
-    return poses
 
 
 def intrinsics(spec: dict) -> np.ndarray:
@@ -38,35 +18,6 @@ def rod(a: np.ndarray, b: np.ndarray, radius: float) -> trimesh.Trimesh:
     mesh.apply_transform(trimesh.geometry.align_vectors([0, 0, 1], b-a))
     mesh.apply_translation((a+b)/2)
     return mesh
-
-
-def camera_geometry(cfg: dict, poses: dict, flange: np.ndarray, frusta: bool) -> list:
-    result = []
-    for key in CAMERA_KEYS:
-        spec = cfg['observation_cameras'][key]
-        pose = poses[key]; color = spec['color_rgb']
-        body = trimesh.creation.box(extents=spec['housing_size_m'])
-        body.apply_translation([0, 0, -.023])
-        body.apply_transform(pose)
-        result.append(('camera/'+key+'/housing', body, color))
-        lens = trimesh.creation.cylinder(radius=.012, height=.010, sections=32)
-        lens.apply_translation([0, 0, -.008]); lens.apply_transform(pose)
-        result.append(('camera/'+key+'/lens', lens, [32, 43, 50]))
-        if 'bracket_anchor_in_parent_m' in spec:
-            anchor = points(flange, np.array([spec['bracket_anchor_in_parent_m']]))[0]
-            result.append(('camera/'+key+'/bracket', rod(anchor, pose[:3, 3], .006), [65, 84, 96]))
-        if not frusta:
-            continue
-        # Frustum geometry is a visualization aid, never present in sensor views.
-        w, h = spec['resolution_px']; d = spec['frustum_display_depth_m']
-        half_w = d*np.tan(np.deg2rad(spec['horizontal_fov_deg'])/2)
-        half_h = half_w*h/w
-        corners = points(pose, np.array([[-half_w,-half_h,d], [half_w,-half_h,d],
-                                         [half_w,half_h,d], [-half_w,half_h,d]]))
-        for i, corner in enumerate(corners):
-            result.append(('frustum/'+key, rod(pose[:3, 3], corner, .0012), color))
-            result.append(('frustum/'+key, rod(corner, corners[(i+1)%4], .0012), color))
-    return result
 
 
 def clip_depth(triangle: np.ndarray, near: float, far: float) -> list:
@@ -176,73 +127,3 @@ def save_sensor(rgb: np.ndarray, spec: dict, font: Path, path: Path) -> None:
     draw.text((20,5),spec['name']+' · 透视投影',font=ImageFont.truetype(str(font),23),fill='#172c40')
     draw.text((20,36),'CPU 静态预览，Isaac 相机出帧尚未验证',font=ImageFont.truetype(str(font),20),fill='#9f4628')
     image.save(path)
-
-
-def overview(meshes: list, poses: dict, cfg: dict, font: Path) -> None:
-    path=ROOT/'previews/camera_overview.png'
-    display=cfg['display_views']['camera_overview']
-    render(meshes,display,cfg,font,'双观测相机 / 安装位置与视锥',path)
-    image=Image.open(path);draw=ImageDraw.Draw(image)
-    draw.rectangle((0,80,image.width,135),fill='#f2f2f2')
-    draw.text((55,86),'CPU 静态预览，Isaac 相机出帧尚未验证',font=ImageFont.truetype(str(font),27),fill='#9f4628')
-    draw.rectangle((0,image.height-85,image.width,image.height),fill='#f2f2f2')
-    draw.text((55,image.height-71),'蓝色：固定头部相机（世界系）    绿色：腕部相机（法兰系）    相机外壳 / 支架为简化几何体',font=ImageFont.truetype(str(font),23),fill='#29415a')
-    draw.text((55,image.height-35),'线框表示有限长度的透视视锥；原有主图与腕部近景仍只作为展示视角。',font=ImageFont.truetype(str(font),20),fill='#526270')
-    eye=np.array(display['eye_m']);target=np.array(display['target_m']);f=target-eye;f/=np.linalg.norm(f)
-    right=np.cross(f,[0,0,1]);right/=np.linalg.norm(right);up=np.cross(right,f)
-    pixel=image.width/display['horizontal_span_m']
-    for key in CAMERA_KEYS:
-        delta=poses[key][:3,3]-target
-        anchor=(float(delta@right*pixel+image.width/2),float(-delta@up*pixel+(image.height-230)/2+145))
-        offset=(75,-65) if key=='fixed_head' else (-370,-45)
-        label=(anchor[0]+offset[0],anchor[1]+offset[1])
-        color=tuple(cfg['observation_cameras'][key]['color_rgb'])
-        draw.line([anchor,label],fill=color,width=3);draw.ellipse((anchor[0]-5,anchor[1]-5,anchor[0]+5,anchor[1]+5),fill=color)
-        text=cfg['observation_cameras'][key]['name'];label_font=ImageFont.truetype(str(font),25)
-        box=draw.textbbox(label,text,font=label_font);draw.rectangle((box[0]-8,box[1]-6,box[2]+8,box[3]+6),fill='#f2f2f2')
-        draw.text(label,text,font=label_font,fill=color)
-    image.save(path)
-
-
-def main() -> None:
-    parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--scene',type=Path,default=ROOT/'config/scene.json')
-    parser.add_argument('--local',type=Path,default=ROOT/'config/local.json')
-    args=parser.parse_args();cfg=json.loads(args.scene.read_text());local=json.loads(args.local.read_text())
-    font=(ROOT/local['font']).resolve();meshes,_,flange=scene(cfg,local);poses=camera_poses(cfg,flange)
-    physical=meshes+camera_geometry(cfg,poses,flange,False)
-    overview(meshes+camera_geometry(cfg,poses,flange,True),poses,cfg,font)
-    report={'status':'CPU static preview; Isaac camera frames NOT verified','optical_axes':'+X right, +Y down, +Z forward',
-            'baseline':{},'alternate':{},'follow_check':{}}
-    for key,filename in [('fixed_head','fixed_camera_view.png'),('wrist','wrist_camera_view.png')]:
-        spec=cfg['observation_cameras'][key];rgb,actors,names=observe(physical,poses[key],spec)
-        report['baseline'][key]={'T_world_optical':poses[key].tolist(),'K_px':intrinsics(spec).tolist(),
-                                 **visibility(physical,poses[key],spec,actors,names)}
-        save_sensor(rgb,spec,font,ROOT/'previews'/filename)
-    alternate=deepcopy(cfg)
-    alternate['piper']['joint_positions_rad'].update(cfg['observation_cameras']['validation_pose']['joint_overrides_rad'])
-    meshes_b,_,flange_b=scene(alternate,local);poses_b=camera_poses(alternate,flange_b)
-    physical_b=meshes_b+camera_geometry(alternate,poses_b,flange_b,False)
-    report['alternate_joint_positions_rad']=alternate['piper']['joint_positions_rad']
-    for key in CAMERA_KEYS:
-        spec=cfg['observation_cameras'][key];_,actors,names=observe(physical_b,poses_b[key],spec)
-        report['alternate'][key]={'T_world_optical':poses_b[key].tolist(),**visibility(physical_b,poses_b[key],spec,actors,names)}
-        report['follow_check'][key]={'translation_change_m':float(np.linalg.norm(poses_b[key][:3,3]-poses[key][:3,3])),
-            'rotation_change_rad':float(Rotation.from_matrix(poses[key][:3,:3].T@poses_b[key][:3,:3]).magnitude())}
-    mounted=transform(cfg['observation_cameras']['wrist']['xyz_m'],cfg['observation_cameras']['wrist']['rpy_rad'])
-    relative_errors=[float(np.max(np.abs(np.linalg.inv(f)@p['wrist']-mounted))) for f,p in [(flange,poses),(flange_b,poses_b)]]
-    report['follow_check']['wrist_parent_transform_max_error']=max(relative_errors)
-    assert np.array_equal(poses['fixed_head'],poses_b['fixed_head'])
-    assert report['follow_check']['wrist']['translation_change_m']>.01
-    assert report['follow_check']['wrist']['rotation_change_rad']>.1
-    assert max(relative_errors)<1e-10
-    for pose in ['baseline','alternate']:
-        for key in CAMERA_KEYS:
-            check=report[pose][key]
-            assert check['carrot_entirely_in_frustum'],(pose,key,check)
-            assert check['visible_fraction']>.75,(pose,key,check)
-    (ROOT/'docs/CAMERA_CHECK.json').write_text(json.dumps(report,indent=2)+'\n')
-    print(json.dumps(report,indent=2))
-
-
-if __name__=='__main__':main()
