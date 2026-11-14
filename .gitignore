@@ -11,3 +11,9 @@ previews/*.json
 !previews/camera_overview.png
 !previews/fixed_camera_view.png
 !previews/wrist_camera_view.png
+!previews/scene_preview_dual.png
+!previews/wrist_closeup_dual.png
+!previews/camera_overview_dual.png
+!previews/head_camera_view.png
+!previews/wrist_right_camera_view.png
+!previews/wrist_left_camera_view.png

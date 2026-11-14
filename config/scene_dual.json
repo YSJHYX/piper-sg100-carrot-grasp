@@ -1,0 +1,283 @@
+{
+  "schema_version": 2,
+  "status": "CPU static preview only; Isaac and physical grasp have NOT run. PiperX assets pinned from orcabotics/piperx-mjlab-public (MIT). LEFT ARM IS A PREVIEW CONVENTION: exact geometric mirror of the right arm across the vertical plane x=0; a vendor left-arm model is pending and must replace it before Isaac integration.",
+  "units": {
+    "length": "metre",
+    "angle": "radian",
+    "up_axis": "+Z"
+  },
+  "table": {
+    "size_m": [
+      1.1,
+      0.85,
+      0.04
+    ],
+    "center_m": [
+      0.0,
+      0.0,
+      0.7
+    ],
+    "top_z_m": 0.72,
+    "asset_type": "temporary procedural box; long axis is +X"
+  },
+  "arms": {
+    "layout_note": "Two PiperX units on the tabletop near one long edge; the pair is centred about x=0 and separated by a 0.40 m base-to-base gap. Both face the table interior (+Y).",
+    "right": {
+      "side": "right",
+      "base_xyz_m": [
+        0.2,
+        -0.28,
+        0.72
+      ],
+      "base_rpy_rad": [
+        0.0,
+        0.0,
+        1.5707963267948966
+      ],
+      "flange_link": "flange_link",
+      "mesh_scale": [
+        1,
+        1,
+        1
+      ],
+      "joint_positions_rad": {
+        "joint1": 0.6565,
+        "joint2": 1.1029,
+        "joint3": -0.3308,
+        "joint4": 0.0,
+        "joint5": -0.3888,
+        "joint6": -1.0188,
+        "gripper_joint1": 0.02,
+        "gripper_joint2": -0.02
+      }
+    },
+    "left": {
+      "side": "left",
+      "convention": "geometric mirror across x=0 of a right-handed PiperX posed at the SAME base coordinates by joint_positions_rad below (preview convention; vendor left-arm model pending). Parked ready pose kept clear of the active carrot workspace.",
+      "base_xyz_m": [
+        -0.2,
+        -0.28,
+        0.72
+      ],
+      "base_rpy_rad": [
+        0.0,
+        0.0,
+        1.5707963267948966
+      ],
+      "joint_positions_rad": {
+        "joint1": 0.2065,
+        "joint2": 0.3225,
+        "joint3": -0.6601,
+        "joint4": 0.0,
+        "joint5": 1.1887,
+        "joint6": 2.0216,
+        "gripper_joint1": 0.02,
+        "gripper_joint2": -0.02
+      }
+    }
+  },
+  "basket": {
+    "asset_type": "temporary procedural slatted open-top basket, NOT a scanned or purchased product",
+    "center_xy_m": [
+      0.0,
+      0.16
+    ],
+    "size_m": [
+      0.22,
+      0.16,
+      0.09
+    ],
+    "wall_thickness_m": 0.008,
+    "slats_per_wall": 5,
+    "future_physics": {
+      "mass_kg": 0.35,
+      "collision": "floor + wall boxes as primitive approximations",
+      "status": "parameters only; not instantiated or validated"
+    }
+  },
+  "carrot": {
+    "asset_type": "temporary procedural tapered convex solid, NOT a scanned carrot",
+    "center_xy_m": [
+      0.0,
+      -0.06
+    ],
+    "length_m": 0.18,
+    "base_radius_m": 0.018,
+    "tip_radius_m": 0.004,
+    "axis_world": [
+      0,
+      1,
+      0
+    ],
+    "placement": "translate lowest generated vertex exactly to table.top_z_m",
+    "future_physics": {
+      "mass_kg": 0.08,
+      "gravity_m_s2": 9.81,
+      "collision": "convex hull",
+      "friction_candidate": 0.8,
+      "status": "parameters only; not instantiated or validated"
+    }
+  },
+  "render": {
+    "width": 1800,
+    "height": 1250,
+    "supersampling": 1.5,
+    "backend": "NumPy + Numba CPU triangle z-buffer + Pillow; no OpenGL, Vulkan, CUDA or GPU"
+  },
+  "display_views": {
+    "main": {
+      "eye_m": [
+        1.45,
+        -1.35,
+        1.5
+      ],
+      "target_m": [
+        0.0,
+        -0.02,
+        0.74
+      ],
+      "horizontal_span_m": 1.7
+    },
+    "wrist": {
+      "eye_m": [
+        0.62,
+        -0.72,
+        1.18
+      ],
+      "target_m": [
+        0.18,
+        -0.16,
+        0.92
+      ],
+      "horizontal_span_m": 0.5
+    },
+    "camera_overview": {
+      "eye_m": [
+        1.3,
+        -1.2,
+        1.55
+      ],
+      "target_m": [
+        0.0,
+        0.0,
+        0.84
+      ],
+      "horizontal_span_m": 2.05
+    }
+  },
+  "observation_cameras": {
+    "head": {
+      "name": "头部相机 head",
+      "parent_frame": "world",
+      "xyz_m": [
+        0.0,
+        0.52,
+        1.28
+      ],
+      "rpy_rad": [
+        2.3293,
+        0.0,
+        0.0
+      ],
+      "horizontal_fov_deg": 68,
+      "resolution_px": [
+        1280,
+        960
+      ],
+      "near_m": 0.01,
+      "far_m": 3.0,
+      "housing_size_m": [
+        0.04,
+        0.04,
+        0.05
+      ],
+      "color_rgb": [
+        70,
+        110,
+        190
+      ],
+      "frustum_display_depth_m": 0.9
+    },
+    "wrist_right": {
+      "name": "右腕相机 wrist_R",
+      "parent_frame": "piperx/flange_link",
+      "xyz_m": [
+        0.0,
+        -0.24,
+        0.08
+      ],
+      "rpy_rad": [
+        -1.3425,
+        -0.023,
+        0.0987
+      ],
+      "horizontal_fov_deg": 75,
+      "resolution_px": [
+        1280,
+        960
+      ],
+      "near_m": 0.01,
+      "far_m": 2.0,
+      "housing_size_m": [
+        0.032,
+        0.032,
+        0.045
+      ],
+      "bracket_anchor_in_parent_m": [
+        0.0,
+        -0.185,
+        0.05
+      ],
+      "color_rgb": [
+        74,
+        150,
+        90
+      ],
+      "frustum_display_depth_m": 0.45
+    },
+    "wrist_left": {
+      "name": "左腕相机 wrist_L",
+      "parent_frame": "mirror(piperx/flange_link)",
+      "xyz_m": [
+        0.0,
+        -0.24,
+        0.08
+      ],
+      "rpy_rad": [
+        -1.7814,
+        -0.6278,
+        -1.2217
+      ],
+      "horizontal_fov_deg": 75,
+      "resolution_px": [
+        1280,
+        960
+      ],
+      "near_m": 0.01,
+      "far_m": 2.0,
+      "housing_size_m": [
+        0.032,
+        0.032,
+        0.045
+      ],
+      "bracket_anchor_in_parent_m": [
+        0.0,
+        -0.185,
+        0.05
+      ],
+      "color_rgb": [
+        46,
+        139,
+        139
+      ],
+      "frustum_display_depth_m": 0.45,
+      "aim_note": "parked ready view: aimed at own forward table area (-0.15,0.02,0.75); not required to contain the carrot"
+    },
+    "validation_pose": {
+      "joint_overrides_rad": {
+        "joint1": 0.8,
+        "joint5": -0.55
+      }
+    }
+  }
+}

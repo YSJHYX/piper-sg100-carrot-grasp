@@ -1,0 +1,356 @@
+{
+  "status": "CPU static preview; Isaac camera frames NOT verified",
+  "optical_axes": "+X right, +Y down, +Z forward",
+  "note": "wrist_left pose is the exact mirror of wrist_right; its image differs from a real left camera by a horizontal flip",
+  "baseline": {
+    "head": {
+      "T_world_optical": [
+        [
+          1.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          -0.6878360827252012,
+          -0.7258660505225811,
+          0.52
+        ],
+        [
+          0.0,
+          0.7258660505225811,
+          -0.6878360827252012,
+          1.28
+        ],
+        [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ]
+      ],
+      "K_px": [
+        [
+          948.8390198481536,
+          0.0,
+          640.0
+        ],
+        [
+          0.0,
+          948.8390198481536,
+          480.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0
+        ]
+      ],
+      "view_nonempty": true,
+      "carrot_entirely_in_frustum": true,
+      "projected_carrot_bounds_px": [
+        [
+          619.813649482641,
+          403.07485081713105
+        ],
+        [
+          660.186350517359,
+          567.0181696071423
+        ]
+      ],
+      "carrot_alone_pixels": 4828,
+      "visible_carrot_pixels": 4352,
+      "visible_fraction": 0.9014084507042254,
+      "occluder_pixel_counts": {
+        "temporary_basket_rim": 476
+      }
+    },
+    "wrist_right": {
+      "T_world_optical": [
+        [
+          0.011260164450346137,
+          0.8716367523091326,
+          0.4900230410098475,
+          -0.16260859633854002
+        ],
+        [
+          0.889238488952527,
+          -0.23284732070526598,
+          0.3937474253957797,
+          -0.1906454125305111
+        ],
+        [
+          0.45730527928504977,
+          0.43131368777766216,
+          -0.7777148476618251,
+          0.9888702114604707
+        ],
+        [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ]
+      ],
+      "K_px": [
+        [
+          834.0642386183716,
+          0.0,
+          640.0
+        ],
+        [
+          0.0,
+          834.0642386183716,
+          480.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0
+        ]
+      ],
+      "view_nonempty": true,
+      "carrot_entirely_in_frustum": true,
+      "projected_carrot_bounds_px": [
+        [
+          408.19083815899734,
+          429.80954338199365
+        ],
+        [
+          838.1331026018793,
+          588.9258586473842
+        ]
+      ],
+      "carrot_alone_pixels": 30923,
+      "visible_carrot_pixels": 27559,
+      "visible_fraction": 0.891213659735472,
+      "occluder_pixel_counts": {
+        "piperx/gripper_link1": 295,
+        "piperx/gripper_link2": 2871,
+        "temporary_carrot_stem": 198
+      }
+    },
+    "wrist_left": {
+      "T_world_optical": [
+        [
+          -0.7470230134051253,
+          0.389980006396309,
+          0.5383978195110571,
+          -0.39324800172914737
+        ],
+        [
+          0.11764653568058701,
+          -0.7195355145224286,
+          0.6844179541649246,
+          -0.28920683823530197
+        ],
+        [
+          -0.6543056702226279,
+          -0.5746166008323106,
+          -0.4916297915733327,
+          0.9721312892298833
+        ],
+        [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ]
+      ],
+      "K_px": [
+        [
+          834.0642386183716,
+          0.0,
+          640.0
+        ],
+        [
+          0.0,
+          834.0642386183716,
+          480.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0
+        ]
+      ],
+      "view_nonempty": true,
+      "carrot_entirely_in_frustum": true,
+      "projected_carrot_bounds_px": [
+        [
+          366.3046441860583,
+          565.2379963578524
+        ],
+        [
+          488.4559048355503,
+          861.7023895429271
+        ]
+      ],
+      "carrot_alone_pixels": 14998,
+      "visible_carrot_pixels": 14768,
+      "visible_fraction": 0.9846646219495933,
+      "occluder_pixel_counts": {
+        "temporary_carrot_stem": 230
+      }
+    }
+  },
+  "alternate": {
+    "head": {
+      "T_world_optical": [
+        [
+          1.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          -0.6878360827252012,
+          -0.7258660505225811,
+          0.52
+        ],
+        [
+          0.0,
+          0.7258660505225811,
+          -0.6878360827252012,
+          1.28
+        ],
+        [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ]
+      ],
+      "view_nonempty": true,
+      "carrot_entirely_in_frustum": true,
+      "projected_carrot_bounds_px": [
+        [
+          619.813649482641,
+          403.07485081713105
+        ],
+        [
+          660.186350517359,
+          567.0181696071423
+        ]
+      ],
+      "carrot_alone_pixels": 4828,
+      "visible_carrot_pixels": 4352,
+      "visible_fraction": 0.9014084507042254,
+      "occluder_pixel_counts": {
+        "temporary_basket_rim": 476
+      }
+    },
+    "wrist_right": {
+      "T_world_optical": [
+        [
+          -0.19643902561655857,
+          0.9287280316711861,
+          0.314445468091021,
+          -0.15183870031204832
+        ],
+        [
+          0.8937147688639531,
+          0.03767222973689551,
+          0.4470511324458324,
+          -0.26494240901579347
+        ],
+        [
+          0.4033430563791419,
+          0.3688428476937227,
+          -0.8374182542648072,
+          1.0127372942757182
+        ],
+        [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ]
+      ],
+      "view_nonempty": true,
+      "carrot_entirely_in_frustum": true,
+      "projected_carrot_bounds_px": [
+        [
+          531.7885328306929,
+          545.9399653983927
+        ],
+        [
+          896.2108710858347,
+          635.7575960273613
+        ]
+      ],
+      "carrot_alone_pixels": 22843,
+      "visible_carrot_pixels": 14754,
+      "visible_fraction": 0.6458871426695267,
+      "occluder_pixel_counts": {
+        "piperx/gripper_link1": 2382,
+        "piperx/gripper_link2": 5322,
+        "temporary_carrot_stem": 385
+      }
+    },
+    "wrist_left": {
+      "T_world_optical": [
+        [
+          -0.7470230134051253,
+          0.389980006396309,
+          0.5383978195110571,
+          -0.39324800172914737
+        ],
+        [
+          0.11764653568058701,
+          -0.7195355145224286,
+          0.6844179541649246,
+          -0.28920683823530197
+        ],
+        [
+          -0.6543056702226279,
+          -0.5746166008323106,
+          -0.4916297915733327,
+          0.9721312892298833
+        ],
+        [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ]
+      ],
+      "view_nonempty": true,
+      "carrot_entirely_in_frustum": true,
+      "projected_carrot_bounds_px": [
+        [
+          366.3046441860583,
+          565.2379963578524
+        ],
+        [
+          488.4559048355503,
+          861.7023895429271
+        ]
+      ],
+      "carrot_alone_pixels": 14998,
+      "visible_carrot_pixels": 14649,
+      "visible_fraction": 0.9767302306974264,
+      "occluder_pixel_counts": {
+        "piperx/gripper_link2": 119,
+        "temporary_carrot_stem": 230
+      }
+    }
+  },
+  "follow_check": {
+    "head": {
+      "translation_change_m": 0.0,
+      "rotation_change_rad": 0.0
+    },
+    "wrist_right": {
+      "translation_change_m": 0.07877608767427706,
+      "rotation_change_rad": 0.28703241054680134
+    },
+    "wrist_left": {
+      "translation_change_m": 0.0,
+      "rotation_change_rad": 0.0
+    },
+    "wrist_parent_transform_max_error": 1.6653345369377348e-16
+  }
+}

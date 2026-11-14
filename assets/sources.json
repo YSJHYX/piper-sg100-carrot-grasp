@@ -155,5 +155,86 @@
         "bytes": 822184
       }
     ]
+  },
+  "piperx": {
+    "repository": "https://github.com/orcabotics/piperx-mjlab-public",
+    "repository_path": "orcabotics/piperx-mjlab-public",
+    "commit": "e5ea1f5bda871ce23b4a12d5a1742e40988b5d02",
+    "license": "MIT (repository); upstream asset provenance: AgileX Piper X URDF and STL meshes",
+    "transport": "gh-proxy.com; byte identity verified against official GitHub API tree blob SHA1",
+    "files": [
+      {
+        "path": "src/piper_mjlab/assets/agilex_piper_x/piper_x.urdf",
+        "git_blob_sha1": "41d6f6cf3e3b4e77011f54efdd88844a23f4f3df",
+        "sha256": "010a484a78990d05864e61fade98d3d97371f8a58288903c7da1cce16098decf",
+        "bytes": 12709
+      },
+      {
+        "path": "src/piper_mjlab/assets/agilex_piper_x/meshes/base_link.stl",
+        "git_blob_sha1": "109d81217ef7d7c4ba93cd0c95276741b2833e4d",
+        "sha256": "b732cf8a1f8435f51e3ec860f11189c3ec63744d3df008b7d3e9b6505dfc483d",
+        "bytes": 605984
+      },
+      {
+        "path": "src/piper_mjlab/assets/agilex_piper_x/meshes/flange.stl",
+        "git_blob_sha1": "1c85baa54cb19c0a2d2c214c56368f721855bf28",
+        "sha256": "f9ce752f93a6598858a779e3d8755a09e466b588efcffc3a1c3953773753a22b",
+        "bytes": 204584
+      },
+      {
+        "path": "src/piper_mjlab/assets/agilex_piper_x/meshes/gripper_base.stl",
+        "git_blob_sha1": "5764a3b3fbc2fa9270bad183fa295cc86b46bacd",
+        "sha256": "0b839dc0bcb7d94e3422c74f6396b54a0441ba4836448ab5586e7f372d1bdbf3",
+        "bytes": 1837884
+      },
+      {
+        "path": "src/piper_mjlab/assets/agilex_piper_x/meshes/gripper_link1.stl",
+        "git_blob_sha1": "a30d8f2e44a81db32a1f7a0e06eb87416b5cb60a",
+        "sha256": "475a7d8db056524d7659fadf5a2c307d62791047b6214d733dfc7846ed1c613d",
+        "bytes": 104384
+      },
+      {
+        "path": "src/piper_mjlab/assets/agilex_piper_x/meshes/gripper_link2.stl",
+        "git_blob_sha1": "be37a66e4cfce7c4254ce817f4fb2c51f44a5701",
+        "sha256": "3f88d534a85e28a33ef7d2061adacbd1d25214aa9325f9e464aad0f9e4b74606",
+        "bytes": 104384
+      },
+      {
+        "path": "src/piper_mjlab/assets/agilex_piper_x/meshes/link1.stl",
+        "git_blob_sha1": "9dc6c35d7692535513a9e335e7a97b8dd4ea5394",
+        "sha256": "60c53c4d5d20c5b663cc4ced2f5e322d2a857baa6e79cef04a33b5f9f7c1e985",
+        "bytes": 1332084
+      },
+      {
+        "path": "src/piper_mjlab/assets/agilex_piper_x/meshes/link2.stl",
+        "git_blob_sha1": "e144ff231a0d2e50531380bee4ce128459fd47f1",
+        "sha256": "0316b881cd0bae6c9f8f794fabdee7fbf041f83f2f75980d34b67555fe8a3561",
+        "bytes": 2951684
+      },
+      {
+        "path": "src/piper_mjlab/assets/agilex_piper_x/meshes/link3.stl",
+        "git_blob_sha1": "9adfc0d014615375a3385ba4f9d5a788394f8581",
+        "sha256": "c51994fa4ca6a0577cfc65fe5a666ad47ad6af8dc98fbe81b71c4a7fe8ad09a5",
+        "bytes": 2362084
+      },
+      {
+        "path": "src/piper_mjlab/assets/agilex_piper_x/meshes/link4.stl",
+        "git_blob_sha1": "45dd2ca0b0540309c4aba9e719e78b62630e4944",
+        "sha256": "10b69bde5305c53fbb4a6dc4e910e8604d54d250a969e6cda8128d8244989831",
+        "bytes": 1163284
+      },
+      {
+        "path": "src/piper_mjlab/assets/agilex_piper_x/meshes/link5.stl",
+        "git_blob_sha1": "01f886ec638235cd052ca8e31e98661371a90dd3",
+        "sha256": "fb7ab27270e6b5fa0b2e6df9fa37722062f4ff397cd4f89883d23551bedd0801",
+        "bytes": 1139184
+      },
+      {
+        "path": "src/piper_mjlab/assets/agilex_piper_x/meshes/link6.stl",
+        "git_blob_sha1": "2d90110b6724539419fd0ec2f06e5b52e8c0b31e",
+        "sha256": "8c391520fd963fe4f9b46afcde82ceeab2a93b73c01fc5debe039fe632f597e6",
+        "bytes": 162084
+      }
+    ]
   }
 }
