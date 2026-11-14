@@ -1,10 +1,51 @@
-# PiPER + SG100 胡萝卜抓取原型
+# PiPER + SG100 / PiperX 双臂 胡萝卜抓取原型
 
 当前完成了使用**真实 PiPER 与 SG100 STL 网格、正运动学和 CPU 软件渲染**的静态预览、双观测相机配置，以及独立的复现入口。**CPU 静态预览，物理抓取和 Isaac 相机出帧尚未验证。Isaac Sim 从未在本项目中启动。**
 
 ![CPU 静态预览，物理抓取尚未验证](previews/scene_preview.png)
 
 [腕部连接近景](previews/wrist_closeup.png)展示法兰、紫色临时转接柱和手腕的同轴安装。桌面、胡萝卜、转接柱为程序生成的临时几何体，已在图中标注。机器人没有使用示意模型替代。转接柱尺寸用于当前静态方案，**没有通过厂商螺孔、承载或装配校核**。
+
+## PiperX 双臂预抓取场景（2026-11-14 新增）
+
+在保留原单臂方案的情况下，新增双 PiperX 场景：桌面长边一侧放置两台 PiperX，基座世界坐标 (±0.20, −0.28, 0.72)，朝向桌面内部，基座间隔 0.40 m，桌面仍为 1.10 × 0.85 m、上表面 z=0.72 m。初始任务为右臂抓起胡萝卜放入收纳篮：右臂处于预抓取姿态，悬停胡萝卜上方约 4.8 cm、爪心距胡萝卜轴线约 4.8 cm；左臂为停泊待命姿态，位于自身半侧高处，不进入胡萝卜工作区。收纳篮为程序化条板开口篮（0.22 × 0.16 × 0.09 m，置于 (0, +0.16)），与胡萝卜一样属于临时几何体。
+
+![双臂预抓取场景](previews/scene_preview_dual.png)
+
+### PiperX 资产来源
+
+PiperX 模型取自 orcabotics/piperx-mjlab-public（MIT 许可），固定 commit e5ea1f5bda871ce23b4a12d5a1742e40988b5d02，包含 URDF 与 11 个 STL（base_link、link1–6、flange、gripper_base、gripper_link1/2）。每个文件校验 SHA256 与 git blob SHA1，并与 GitHub 官方 tree 的 blob SHA1 逐项对照，防止镜像传输篡改。逐文件哈希见 [资产来源](assets/sources.json) 的 piperx 条目。
+
+### 左臂镜像约定
+
+左臂不是厂商左臂模型：它由同一右侧基座坐标系下的"镜像源姿态"（停泊姿态关节值）经 x=0 竖直平面精确反射得到，顶点反射后翻转三角形绕向以保持法线朝外，镜面对合误差为 0。此为静态预览约定，接入 Isaac 前必须换成厂商左臂模型并重新核对外参。
+
+### 三路观测相机
+
+| 观测相机 | 安装与参数 | 画面 |
+|---|---|---|
+| 头部相机 head | 世界系 xyz=(0, 0.52, 1.28)，水平视场角 68°，1280×960，置于机械臂对面俯瞰桌面 | [头部画面](previews/head_camera_view.png) |
+| 右腕相机 wrist_R | 活动臂法兰系，xyz=(0, −0.24, 0.08)，rpy=(−1.3425, −0.023, 0.0987)，75°，1280×960；安装角经数值解算精确对准胡萝卜 | [右腕画面](previews/wrist_right_camera_view.png) |
+| 左腕相机 wrist_L | 停泊臂镜像法兰系，同侧移量，rpy=(−1.7814, −0.6278, −1.2217)，朝向自身前方桌面区域 | [左腕画面](previews/wrist_left_camera_view.png) |
+
+[三路相机与视锥总览](previews/camera_overview_dual.png)。腕部相机 24 cm 侧移量与支架为预览示意，不是实物器件设计；支架只在总览图渲染，不进入传感器画面的遮挡统计。腕部相机会看到自身夹爪，属于真实腕部安装的固有现象。
+
+### 检查结果
+
+基线姿态胡萝卜可见率：head 90.1%、wrist_R 89.1%、wrist_L 98.5%；验证姿态（joint1 +0.14、joint5 −0.16 扰动）为 90.1% / 64.6% / 97.7%，右腕下降主因是自身夹爪入画。跟随检查：head 世界固定位姿不变，wrist_R 随臂平移 7.9 cm、旋转 0.287 rad，腕相机相对法兰外参最大矩阵元素误差 0；左臂停泊不动。双臂合计 959,196 个原始三角面；夹爪张开 4 cm，对 3.6 cm 胡萝卜直径留 4 mm 总裕量。逐项数值见 [相机检查记录](docs/CAMERA_DUAL_CHECK.json)。
+
+### 复现
+
+```bash
+.venv/bin/python scripts/fetch_piperx.py --offline   # 校验已有资产；首跑用 --direct 或 --mirror 下载
+.venv/bin/python scripts/dual_preview.py             # 出全部六张图并写检查记录
+```
+
+输出为 previews/scene_preview_dual.png、wrist_closeup_dual.png、camera_overview_dual.png、head_camera_view.png、wrist_right_camera_view.png、wrist_left_camera_view.png 与 docs/CAMERA_DUAL_CHECK.json。断言策略：head 与 wrist_R 在基线要求胡萝卜完整位于视锥且可见率 > 0.75，验证姿态放宽到 > 0.5（腕部自遮挡属正常现象）；wrist_L 停泊不要求看到胡萝卜，仅要求画面非空。
+
+### 边界
+
+物理抓取、接触、摩擦与重力保持均未验证；Isaac Sim 从未在本项目中启动。左臂镜像约定未换厂商左臂模型；腕部相机安装角为数值解算的预览选择，未做厂商装配校核；篮筐为临时几何体。以上均不构成真实装配、数据采集或训练就绪的声明。
 
 ## 双观测相机
 
