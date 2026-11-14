@@ -63,8 +63,7 @@
       "visible_carrot_pixels": 3904,
       "visible_fraction": 0.8086164043082021,
       "occluder_pixel_counts": {
-        "temporary_box_wall": 448,
-        "temporary_box_rim": 476
+        "temporary_box_wall": 924
       }
     },
     "wrist_right": {
@@ -240,8 +239,7 @@
       "visible_carrot_pixels": 3904,
       "visible_fraction": 0.8086164043082021,
       "occluder_pixel_counts": {
-        "temporary_box_wall": 448,
-        "temporary_box_rim": 476
+        "temporary_box_wall": 924
       }
     },
     "wrist_right": {

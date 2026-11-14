@@ -46,9 +46,7 @@ def build_box(spec: dict, table_z: float) -> list:
             center[1 - axis] += sign * (wall_length / 2 - t / 2)
             wall.apply_translation([center[0], center[1], table_z + lz / 2])
             parts.append(('temporary_box_wall', wall))
-    rim = trimesh.creation.box(extents=[lx + t, ly + t, t * 1.4])
-    rim.apply_translation([cx, cy, table_z + lz + t * 0.2])
-    parts.append(('temporary_box_rim', rim))
+    # 顶部完全敞开：不加任何沿口/顶盖，确保胡萝卜可放入
     return parts
 
 
