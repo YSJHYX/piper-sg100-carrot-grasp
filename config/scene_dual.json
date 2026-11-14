@@ -20,6 +20,24 @@
     "top_z_m": 0.72,
     "asset_type": "temporary procedural box; long axis is +X"
   },
+  "box": {
+    "asset_type": "temporary procedural open-top box, NOT a scanned or purchased product",
+    "center_xy_m": [
+      0.0,
+      0.16
+    ],
+    "size_m": [
+      0.22,
+      0.16,
+      0.09
+    ],
+    "wall_thickness_m": 0.008,
+    "future_physics": {
+      "mass_kg": 0.35,
+      "collision": "floor + wall boxes as primitive approximations",
+      "status": "parameters only; not instantiated or validated"
+    }
+  },
   "arms": {
     "layout_note": "Two PiperX units on the tabletop near one long edge; the pair is centred about x=0 and separated by a 0.40 m base-to-base gap. Both face the table interior (+Y).",
     "right": {
@@ -74,25 +92,6 @@
         "gripper_joint1": 0.02,
         "gripper_joint2": -0.02
       }
-    }
-  },
-  "basket": {
-    "asset_type": "temporary procedural slatted open-top basket, NOT a scanned or purchased product",
-    "center_xy_m": [
-      0.0,
-      0.16
-    ],
-    "size_m": [
-      0.22,
-      0.16,
-      0.09
-    ],
-    "wall_thickness_m": 0.008,
-    "slats_per_wall": 5,
-    "future_physics": {
-      "mass_kg": 0.35,
-      "collision": "floor + wall boxes as primitive approximations",
-      "status": "parameters only; not instantiated or validated"
     }
   },
   "carrot": {

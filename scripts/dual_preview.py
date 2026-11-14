@@ -1,4 +1,4 @@
-"""Dual PiperX bimanual carrot-to-basket scene; CPU software z-buffer rendering only.
+"""Dual PiperX bimanual carrot-to-box scene; CPU software z-buffer rendering only.
 
 Left arm is the exact geometric mirror of the right arm across the vertical plane
 x=0 (preview convention; a vendor left-arm model is pending). No physics, no GPU.
@@ -26,34 +26,29 @@ CAMERA_KEYS = ('head', 'wrist_right', 'wrist_left')
 CARROT_KEY = 'temporary_carrot'
 
 
-def build_basket(spec: dict, table_z: float) -> list:
-    """Temporary procedural slatted open-top basket; floor + 4 slat walls + rim."""
+def build_box(spec: dict, table_z: float) -> list:
+    """Temporary procedural open-top box; floor + 4 solid walls + rim."""
     cx, cy = spec['center_xy_m']
     lx, ly, lz = spec['size_m']
     t = spec['wall_thickness_m']
-    slats = spec['slats_per_wall']
     parts = []
     floor = trimesh.creation.box(extents=[lx, ly, t])
     floor.apply_translation([cx, cy, table_z + t / 2])
-    parts.append(('temporary_basket_floor', floor))
+    parts.append(('temporary_box_floor', floor))
     for axis in (0, 1):
-        span = (lx if axis == 0 else ly) - 2 * t
-        other_half = (ly if axis == 0 else lx) / 2 - t / 2
+        wall_length = (lx if axis == 0 else ly)
+        span = wall_length - 2 * t
         for sign in (-1, 1):
+            wall = trimesh.creation.box(
+                extents=[span if axis == 0 else t,
+                         t if axis == 0 else span, lz])
             center = [cx, cy]
-            center[1 - axis] = cy + sign * ((ly if axis == 0 else lx) / 2 - t / 2)
-            for i in range(slats):
-                offset = -span / 2 + span * (i + 0.5) / slats
-                pos = [center[0], center[1]]
-                pos[axis] = center[axis] + offset
-                slat = trimesh.creation.box(
-                    extents=[span / slats * 0.62 if axis == 0 else t,
-                             t if axis == 0 else span / slats * 0.62, lz])
-                slat.apply_translation([pos[0], pos[1], table_z + lz / 2])
-                parts.append((f'temporary_basket_wall', slat))
+            center[1 - axis] += sign * (wall_length / 2 - t / 2)
+            wall.apply_translation([center[0], center[1], table_z + lz / 2])
+            parts.append(('temporary_box_wall', wall))
     rim = trimesh.creation.box(extents=[lx + t, ly + t, t * 1.4])
     rim.apply_translation([cx, cy, table_z + lz + t * 0.2])
-    parts.append(('temporary_basket_rim', rim))
+    parts.append(('temporary_box_rim', rim))
     return parts
 
 
@@ -80,7 +75,7 @@ def scene_dual(cfg: dict, local: dict) -> tuple:
             leg = trimesh.creation.box(extents=[.035, .035, .67])
             leg.apply_translation([x, y, .345])
             meshes.append(('temporary_table_leg', leg, [73, 88, 100]))
-    for name, mesh in build_basket(cfg['basket'], cfg['table']['top_z_m']):
+    for name, mesh in build_box(cfg['box'], cfg['table']['top_z_m']):
         meshes.append((name, mesh, [176, 124, 66]))
     carrot = make_carrot(cfg['carrot'], cfg['table']['top_z_m'])
     meshes.append((CARROT_KEY, carrot, [237, 112, 38]))
@@ -234,13 +229,13 @@ def render_dual(meshes: list, camera: dict, cfg: dict, font_path: Path, title: s
     draw.text((width - 460, 81), 'CPU 软件光栅化 / 无仿真运行', font=font(20), fill='#526270')
     y = height - 69
     items = [(55, '#8d9eae', 'PiperX 双臂：原始 STL（左臂为镜像）'),
-             (590, '#ed7026', '胡萝卜 / 桌面 / 收纳篮：临时几何体'),
+             (590, '#ed7026', '胡萝卜 / 桌面 / 收纳盒：临时几何体'),
              (1170, '#2f8fae', '相机外壳 / 支架：简化几何体')]
     for x, color, label in items:
         draw.rounded_rectangle((x, y + 4, x + 20, y + 24), 3, fill=color)
         draw.text((x + 32, y), label, font=font(21), fill='#29415a')
     draw.text((55, height - 33),
-              '预抓取展示：胡萝卜在桌面、收纳篮为临时几何。左臂镜像约定未换厂商左臂模型；不代表真实装配或抓取通过。',
+              '预抓取展示：胡萝卜在桌面、收纳盒为临时几何。左臂镜像约定未换厂商左臂模型；不代表真实装配或抓取通过。',
               font=font(18), fill='#5f6871')
     output.parent.mkdir(exist_ok=True, parents=True)
     image.save(output)
@@ -320,7 +315,7 @@ def main() -> None:
     physical = meshes + camera_geometry_dual(cfg, poses, flanges, False, brackets=False)
     overview_dual(meshes + camera_geometry_dual(cfg, poses, flanges, True), poses, cfg, font, flanges)
     for key, filename, title in [
-            ('main', 'scene_preview_dual.png', 'PiperX 双臂  /  胡萝卜-收纳篮预抓取场景'),
+            ('main', 'scene_preview_dual.png', 'PiperX 双臂  /  胡萝卜-收纳盒预抓取场景'),
             ('wrist', 'wrist_closeup_dual.png', '腕部近景  /  PiperX 法兰与夹爪')]:
         render_dual(meshes, cfg['display_views'][key], cfg, font, title, ROOT / 'previews' / filename)
     report = {'status': 'CPU static preview; Isaac camera frames NOT verified',

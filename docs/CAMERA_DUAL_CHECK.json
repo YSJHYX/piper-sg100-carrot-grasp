@@ -60,10 +60,11 @@
         ]
       ],
       "carrot_alone_pixels": 4828,
-      "visible_carrot_pixels": 4352,
-      "visible_fraction": 0.9014084507042254,
+      "visible_carrot_pixels": 3904,
+      "visible_fraction": 0.8086164043082021,
       "occluder_pixel_counts": {
-        "temporary_basket_rim": 476
+        "temporary_box_wall": 448,
+        "temporary_box_rim": 476
       }
     },
     "wrist_right": {
@@ -236,10 +237,11 @@
         ]
       ],
       "carrot_alone_pixels": 4828,
-      "visible_carrot_pixels": 4352,
-      "visible_fraction": 0.9014084507042254,
+      "visible_carrot_pixels": 3904,
+      "visible_fraction": 0.8086164043082021,
       "occluder_pixel_counts": {
-        "temporary_basket_rim": 476
+        "temporary_box_wall": 448,
+        "temporary_box_rim": 476
       }
     },
     "wrist_right": {
