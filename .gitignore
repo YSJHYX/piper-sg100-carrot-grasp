@@ -12,3 +12,6 @@ previews/*.json
 !previews/head_camera_view.png
 !previews/wrist_right_camera_view.png
 !previews/wrist_left_camera_view.png
+isaac/assets/
+!previews/isaac_head_view.png
+!previews/isaac_wrist_view.png
