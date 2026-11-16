@@ -34,7 +34,7 @@ def build_box(spec: dict, table_z: float) -> list:
     parts = []
     for gname, g in scene.geometry.items():
         mesh = g.copy()
-        mesh.apply_transform(trimesh.transformations.rotation_matrix(-np.pi / 2, [1, 0, 0]))
+        mesh.apply_transform(trimesh.transformations.rotation_matrix(np.pi / 2, [1, 0, 0]))
         ext = mesh.bounds[1] - mesh.bounds[0]
         mesh.apply_scale([lx / ext[0], ly / ext[1], lz / ext[2]])
         b = mesh.bounds

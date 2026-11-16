@@ -130,7 +130,7 @@ bcx, bcy = b['center_xy_m']
 tz = t['top_z_m']
 for gname, g in tray_scene.geometry.items():
     mesh = g.copy()
-    mesh.apply_transform(trimesh.transformations.rotation_matrix(-np.pi / 2, [1, 0, 0]))
+    mesh.apply_transform(trimesh.transformations.rotation_matrix(np.pi / 2, [1, 0, 0]))
     ext = mesh.bounds[1] - mesh.bounds[0]
     mesh.apply_scale([lx / ext[0], ly / ext[1], lz / ext[2]])
     bb = mesh.bounds
@@ -146,7 +146,7 @@ cm.apply_scale(0.22 / L)
 ccx, ccy = c['center_xy_m']
 cb = cm.bounds
 cm.apply_translation([ccx - (cb[0][0] + cb[1][0]) / 2, ccy - (cb[0][1] + cb[1][1]) / 2, t['top_z_m'] - cb[0][2]])
-carrot_mat = make_textured_material(stage, 'mat_carrot_tex', ROOT / 'assets/objects/carrot_ati/textures/Material.001_baseColor.png', 0.65)
+carrot_mat = make_textured_material(stage, 'mat_carrot_tex', ROOT / 'assets/textures/carrot_skin.png', 0.65)  # 纯橙+轻纹路，弃用原资产贴图
 cuv = np.array(cm.visual.uv)[np.array(cm.faces)] if getattr(cm.visual, 'uv', None) is not None and len(cm.visual.uv) == len(cm.vertices) else None
 add_mesh(stage, '/World/Carrot', cm, carrot_mat, uv=cuv)
 
