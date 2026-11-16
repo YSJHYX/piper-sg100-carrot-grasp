@@ -1,0 +1,11 @@
+Model Information:
+* title:	Realistic Carrot 3D Model
+* source:	https://sketchfab.com/3d-models/realistic-carrot-3d-model-344568d6719242b9ad90030cbf58ace4
+* author:	azripxd (https://sketchfab.com/azripxd)
+
+Model License:
+* license type:	CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+* requirements:	Author must be credited. Commercial use is allowed.
+
+If you use this 3D model in your project be sure to copy paste this credit wherever you share it:
+This work is based on "Realistic Carrot 3D Model" (https://sketchfab.com/3d-models/realistic-carrot-3d-model-344568d6719242b9ad90030cbf58ace4) by azripxd (https://sketchfab.com/azripxd) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)

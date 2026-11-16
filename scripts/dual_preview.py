@@ -27,15 +27,20 @@ CARROT_KEY = 'temporary_carrot'
 
 
 def build_box(spec: dict, table_z: float) -> list:
-    """CC-BY 扫描开口纸箱（Objaverse 7aea9af8），缩放至 spec 尺寸。"""
-    mesh = trimesh.util.concatenate([g.copy() for g in trimesh.load(str(ROOT / 'assets/objects/box_scan.glb'), force='scene').geometry.values()])
+    """Sketchfab CC-BY Storage Tray (Saandy)，长轴 Z→世界Y，缩放至 spec 尺寸。"""
+    scene = trimesh.load(str(ROOT / 'assets/objects/tray_saandy/scene.gltf'), force='scene')
     lx, ly, lz = spec['size_m']
-    ext = mesh.bounds[1] - mesh.bounds[0]
-    mesh.apply_scale([lx / ext[0], ly / ext[1], lz / ext[2]])
     cx, cy = spec['center_xy_m']
-    b = mesh.bounds
-    mesh.apply_translation([cx - (b[0][0] + b[1][0]) / 2, cy - (b[0][1] + b[1][1]) / 2, table_z - b[0][2]])
-    return [('temporary_box_scan', mesh)]
+    parts = []
+    for gname, g in scene.geometry.items():
+        mesh = g.copy()
+        mesh.apply_transform(trimesh.transformations.rotation_matrix(-np.pi / 2, [1, 0, 0]))
+        ext = mesh.bounds[1] - mesh.bounds[0]
+        mesh.apply_scale([lx / ext[0], ly / ext[1], lz / ext[2]])
+        b = mesh.bounds
+        mesh.apply_translation([cx - (b[0][0] + b[1][0]) / 2, cy - (b[0][1] + b[1][1]) / 2, table_z - b[0][2]])
+        parts.append(('temporary_box_' + gname[:12], mesh))
+    return parts
 
 
 def scene_dual(cfg: dict, local: dict) -> tuple:

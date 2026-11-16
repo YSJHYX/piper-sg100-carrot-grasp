@@ -40,16 +40,11 @@ def rasterize(triangles, depths, colors, width, height):
 
 
 def make_carrot(spec: dict, table_z: float):
-    """CC-BY 扫描级胡萝卜（Objaverse 50412b64），合并两段，长轴沿+Y，底端贴桌面。"""
+    """Sketchfab CC-BY Realistic Carrot (Ati/azripxd)，长轴沿+Y 横放，总长约 0.22。"""
     import numpy as _np
-    scene = trimesh.util.concatenate([g.copy() for g in trimesh.load(str(ROOT / 'assets/objects/carrot_scan.glb'), force='scene').geometry.values()])
-    mesh = scene.duplicate() if hasattr(scene, 'duplicate') else scene.copy()
-    axis = mesh.principal_inertia_vectors[0]  # 最小惯性方向=长轴
-    mesh.apply_transform(trimesh.geometry.align_vectors(axis, [0, 0, 1.0]))
-    L = mesh.bounds[1][2] - mesh.bounds[0][2]
-    mesh.apply_scale((spec['length_m'] - 0.05) / L)
-    R = trimesh.transformations.rotation_matrix(-_np.pi / 2, [1, 0, 0])  # 长轴 Z→Y
-    mesh.apply_transform(R)
+    mesh = trimesh.load(str(ROOT / 'assets/objects/carrot_ati/scene.gltf'), force='scene').to_mesh()
+    L = mesh.bounds[1][1] - mesh.bounds[0][1]
+    mesh.apply_scale(0.22 / L)
     cx, cy = spec['center_xy_m']
     b = mesh.bounds
     mesh.apply_translation([cx - (b[0][0] + b[1][0]) / 2, cy - (b[0][1] + b[1][1]) / 2, table_z - b[0][2]])

@@ -21,21 +21,21 @@
     "asset_type": "temporary procedural box; long axis is +X"
   },
   "box": {
-    "asset_type": "temporary procedural open-top box, NOT a scanned or purchased product",
+    "asset_type": "Sketchfab CC-BY Storage Tray by Saandy (7e4d5f924ebb48658380fddf47758809)",
     "center_xy_m": [
       -0.22,
       0.16
     ],
     "size_m": [
-      0.24,
-      0.2,
-      0.16
+      0.26,
+      0.3,
+      0.09
     ],
-    "wall_thickness_m": 0.008,
+    "note": "open storage tray replacing the cardboard box, per user 2026-11-16",
     "future_physics": {
-      "mass_kg": 0.35,
-      "collision": "floor + wall boxes as primitive approximations",
-      "status": "parameters only; not instantiated or validated"
+      "mass_kg": 0.3,
+      "collision": "convex approximation",
+      "status": "parameters only"
     }
   },
   "arms": {
@@ -170,11 +170,11 @@
       "parent_frame": "world",
       "xyz_m": [
         0.0,
-        1.2,
-        1.2
+        1.5,
+        1.5
       ],
       "rpy_rad": [
-        -1.9093,
+        -2.0162,
         0.0,
         -3.1416
       ],
@@ -206,9 +206,9 @@
         0.08
       ],
       "rpy_rad": [
-        1.4134,
-        0.0069,
-        -3.1175
+        1.235,
+        0.8099,
+        2.9993
       ],
       "horizontal_fov_deg": 75,
       "resolution_px": [
