@@ -121,15 +121,16 @@ table = trimesh.creation.box(extents=t['size_m'])
 table.apply_translation(t['center_m'])
 add_mesh(stage, '/World/Table', table, mats['table'], uv=planar_uv(table, 2.0))
 
-# ---------- 4. 开口纸箱（CC0 模型 poly.pizza/i1lr4yJFY0，纸板纹理） ----------
+# ---------- 4. 扫描开口纸箱（Objaverse CC-BY 7aea9af8，纸板贴图） ----------
 b = CFG['box']
-box_scene = trimesh.load(str(ROOT / 'assets/objects/box_open_cc0.glb'), force='scene')
+box_scene = trimesh.load(str(ROOT / 'assets/objects/box_scan.glb'), force='scene')
 lx, ly, lz = b['size_m']
-bscale = np.array([lx / 0.372, ly / 0.281, lz / 0.213])
 bcx, bcy = b['center_xy_m']
 tz = t['top_z_m']
 for gname, g in box_scene.geometry.items():
-    mesh = g.copy(); mesh.apply_scale(bscale)
+    mesh = g.copy()
+    ext = mesh.bounds[1] - mesh.bounds[0]
+    mesh.apply_scale([lx / ext[0], ly / ext[1], lz / ext[2]])
     bb = mesh.bounds
     mesh.apply_translation([bcx - (bb[0][0] + bb[1][0]) / 2, bcy - (bb[0][1] + bb[1][1]) / 2, tz - bb[0][2]])
     uvv = None
@@ -139,18 +140,25 @@ for gname, g in box_scene.geometry.items():
 
 # ---------- 5. 胡萝卜 ----------
 c = CFG['carrot']
-cs = trimesh.load(str(ROOT / 'assets/objects/carrot_cc0.glb'), force='scene')
-cscale = (c['length_m'] - 0.08) / 0.4
+cs = trimesh.load(str(ROOT / 'assets/objects/carrot_scan.glb'), force='scene')
+tmp = trimesh.util.concatenate([g.copy() for g in cs.geometry.values()])
+axis = tmp.principal_inertia_vectors[0]
+ALIGN = trimesh.geometry.align_vectors(axis, [0, 0, 1.0])
+SCALE = (c['length_m'] - 0.05) / (tmp.bounds[1][2] - tmp.bounds[0][2])
 ccx, ccy = c['center_xy_m']
-for gname, g in (('carrot_1', 'carrot'), ('carrot_2', 'leaf')):
-    mesh = cs.geometry[gname].copy(); mesh.apply_scale(cscale)
-    b = mesh.bounds
-    if gname == 'carrot_1':
-        mesh.apply_translation([ccx - (b[0][0] + b[1][0]) / 2, ccy - c['length_m'] / 2 - b[0][1], tz - b[0][2]])
-    else:
-        mesh.apply_translation([ccx - (b[0][0] + b[1][0]) / 2, ccy + c['length_m'] / 2 - b[0][1], tz - b[0][2]])
-    mat = mats['carrot'] if gname == 'carrot_1' else make_material(stage, 'mat_leaf', (0.25, 0.45, 0.20))
-    add_mesh(stage, f'/World/Carrot_{gname}', mesh, mat)
+tz2 = t['top_z_m']
+PLACE = np.eye(4)
+PLACE = PLACE @ trimesh.transformations.rotation_matrix(-np.pi / 2, [1, 0, 0])
+allb = trimesh.util.concatenate([gg.copy() for gg in cs.geometry.values()])
+allb.apply_transform(ALIGN); allb.apply_scale(SCALE)
+allb.apply_transform(trimesh.transformations.rotation_matrix(-np.pi / 2, [1, 0, 0]))
+ab = allb.bounds
+T_place = np.eye(4); T_place[:3, 3] = [ccx - (ab[0][0] + ab[1][0]) / 2 - 0, ccy - (ab[0][1] + ab[1][1]) / 2, tz2 - ab[0][2]]
+for gname, mat_name in (('Cylinder_Material_0', 'carrot'), ('Cylinder_Material.001_0', 'leaf')):
+    mesh = cs.geometry[gname].copy()
+    mesh.apply_transform(T_place @ trimesh.transformations.rotation_matrix(-np.pi / 2, [1, 0, 0]) @ trimesh.transformations.scale_matrix(SCALE) @ ALIGN)
+    mat = mats['carrot'] if mat_name == 'carrot' else make_material(stage, 'mat_leaf', (0.25, 0.45, 0.20))
+    add_mesh(stage, f'/World/Carrot_{mat_name}', mesh, mat)
 
 # ---------- 6. 双臂：STL + FK 直接构建（URDF 转换器会静默丢网格，不可用） ----------
 flange_world = {}

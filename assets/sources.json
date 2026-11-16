@@ -101,5 +101,20 @@
       "thumb_link2.STL",
       "thumb_link3.STL"
     ]
+  },
+  "objaverse": {
+    "carrot": {
+      "uid": "50412b64aa20474b87e2ed690464cfea",
+      "name": "Carrot - Vegetables",
+      "license": "CC-BY (attribution required)",
+      "local": "assets/objects/carrot_scan.glb"
+    },
+    "box": {
+      "uid": "7aea9af8fa2d4221bae33f545e91232d",
+      "name": "ScanCardBoardBox",
+      "license": "CC-BY (attribution required)",
+      "local": "assets/objects/box_scan.glb"
+    },
+    "source": "https://huggingface.co/datasets/allenai/objaverse"
   }
 }

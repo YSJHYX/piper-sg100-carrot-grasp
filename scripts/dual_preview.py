@@ -27,19 +27,15 @@ CARROT_KEY = 'temporary_carrot'
 
 
 def build_box(spec: dict, table_z: float) -> list:
-    """CC0 开口纸箱模型（poly.pizza i1lr4yJFY0），缩放至 spec 尺寸。"""
-    scene = trimesh.load(str(ROOT / 'assets/objects/box_open_cc0.glb'), force='scene')
+    """CC-BY 扫描开口纸箱（Objaverse 7aea9af8），缩放至 spec 尺寸。"""
+    mesh = trimesh.util.concatenate([g.copy() for g in trimesh.load(str(ROOT / 'assets/objects/box_scan.glb'), force='scene').geometry.values()])
     lx, ly, lz = spec['size_m']
-    scale = np.array([lx / 0.372, ly / 0.281, lz / 0.213])
+    ext = mesh.bounds[1] - mesh.bounds[0]
+    mesh.apply_scale([lx / ext[0], ly / ext[1], lz / ext[2]])
     cx, cy = spec['center_xy_m']
-    parts = []
-    for gname, g in scene.geometry.items():
-        mesh = g.copy()
-        mesh.apply_scale(scale)
-        b = mesh.bounds
-        mesh.apply_translation([cx - (b[0][0] + b[1][0]) / 2, cy - (b[0][1] + b[1][1]) / 2, table_z - b[0][2]])
-        parts.append(('temporary_box_' + gname.split('_')[-1], mesh))
-    return parts
+    b = mesh.bounds
+    mesh.apply_translation([cx - (b[0][0] + b[1][0]) / 2, cy - (b[0][1] + b[1][1]) / 2, table_z - b[0][2]])
+    return [('temporary_box_scan', mesh)]
 
 
 def scene_dual(cfg: dict, local: dict) -> tuple:
@@ -69,7 +65,8 @@ def scene_dual(cfg: dict, local: dict) -> tuple:
         meshes.append((name, mesh, [176, 124, 66]))
     body, leaf = make_carrot(cfg['carrot'], cfg['table']['top_z_m']); carrot = body
     meshes.append((CARROT_KEY, body, [237, 112, 38]))
-    meshes.append(('temporary_carrot_leaf', leaf, [81, 130, 74]))
+    if leaf is not None:
+        meshes.append(('temporary_carrot_leaf', leaf, [81, 130, 74]))
     light = np.array([-.3, -.4, .86])
     top = cfg['table']['top_z_m']
     for name, mesh, color in list(meshes):

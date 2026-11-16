@@ -40,18 +40,17 @@ def rasterize(triangles, depths, colors, width, height):
 
 
 def make_carrot(spec: dict, table_z: float):
-    """CC0 胡萝卜模型（poly.pizza 59muuwqSsq），身体缩放至 spec 长度，带叶。
-    返回 (身体mesh, 叶mesh)；叶可能为 None。"""
+    """CC-BY 扫描级胡萝卜（Objaverse 50412b64），合并两段，长轴沿+Y，底端贴桌面。"""
     import numpy as _np
-    scene = trimesh.load(str(ROOT / 'assets/objects/carrot_cc0.glb'), force='scene')
-    body = scene.geometry['carrot_1'].copy()
-    leaf = scene.geometry['carrot_2'].copy()
-    scale = (spec['length_m'] - 0.08) / 0.4  # 身体占大头，叶约 0.08 余量
-    body.apply_scale(scale); leaf.apply_scale(scale)
+    scene = trimesh.util.concatenate([g.copy() for g in trimesh.load(str(ROOT / 'assets/objects/carrot_scan.glb'), force='scene').geometry.values()])
+    mesh = scene.duplicate() if hasattr(scene, 'duplicate') else scene.copy()
+    axis = mesh.principal_inertia_vectors[0]  # 最小惯性方向=长轴
+    mesh.apply_transform(trimesh.geometry.align_vectors(axis, [0, 0, 1.0]))
+    L = mesh.bounds[1][2] - mesh.bounds[0][2]
+    mesh.apply_scale((spec['length_m'] - 0.05) / L)
+    R = trimesh.transformations.rotation_matrix(-_np.pi / 2, [1, 0, 0])  # 长轴 Z→Y
+    mesh.apply_transform(R)
     cx, cy = spec['center_xy_m']
-    b = body.bounds
-    # 轴沿 +Y 横放：对齐到 (cx, cy)，身体从 cy-len/2 延伸，最低点贴桌面
-    body.apply_translation([cx - (b[0][0] + b[1][0]) / 2, cy - spec['length_m'] / 2 - b[0][1], table_z - b[0][2]])
-    lb = leaf.bounds
-    leaf.apply_translation([cx - (lb[0][0] + lb[1][0]) / 2, cy + spec['length_m'] / 2 - lb[0][1], table_z - lb[0][2]])
-    return body, leaf
+    b = mesh.bounds
+    mesh.apply_translation([cx - (b[0][0] + b[1][0]) / 2, cy - (b[0][1] + b[1][1]) / 2, table_z - b[0][2]])
+    return mesh, None
