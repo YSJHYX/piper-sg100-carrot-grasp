@@ -39,17 +39,19 @@ def rasterize(triangles, depths, colors, width, height):
     return rgb
 
 
-def make_carrot(spec: dict, table_z: float) -> trimesh.Trimesh:
-    vertices, faces = [], []
-    segments = 48
-    # Six rings form a simple carrot-like, convex tapered solid, axis world +Y.
-    for y, r in [(-.5, .80), (-.40, 1.0), (-.12, .90), (.15, .67), (.39, .38), (.5, spec["tip_radius_m"]/spec["base_radius_m"])]:
-        for angle in np.arange(segments)*2*np.pi/segments:
-            vertices.append([r*spec["base_radius_m"]*np.cos(angle), y*spec["length_m"], r*spec["base_radius_m"]*np.sin(angle)])
-    for ring in range(5):
-        for j in range(segments):
-            a=ring*segments+j; b=ring*segments+(j+1)%segments
-            faces.extend([[a,b,b+segments],[a,b+segments,a+segments]])
-    mesh = trimesh.Trimesh(vertices=vertices, faces=faces, process=False).convex_hull
-    mesh.apply_translation([*spec["center_xy_m"], table_z-mesh.bounds[0,2]])
-    return mesh
+def make_carrot(spec: dict, table_z: float):
+    """CC0 胡萝卜模型（poly.pizza 59muuwqSsq），身体缩放至 spec 长度，带叶。
+    返回 (身体mesh, 叶mesh)；叶可能为 None。"""
+    import numpy as _np
+    scene = trimesh.load(str(ROOT / 'assets/objects/carrot_cc0.glb'), force='scene')
+    body = scene.geometry['carrot_1'].copy()
+    leaf = scene.geometry['carrot_2'].copy()
+    scale = (spec['length_m'] - 0.08) / 0.4  # 身体占大头，叶约 0.08 余量
+    body.apply_scale(scale); leaf.apply_scale(scale)
+    cx, cy = spec['center_xy_m']
+    b = body.bounds
+    # 轴沿 +Y 横放：对齐到 (cx, cy)，身体从 cy-len/2 延伸，最低点贴桌面
+    body.apply_translation([cx - (b[0][0] + b[1][0]) / 2, cy - spec['length_m'] / 2 - b[0][1], table_z - b[0][2]])
+    lb = leaf.bounds
+    leaf.apply_translation([cx - (lb[0][0] + lb[1][0]) / 2, cy + spec['length_m'] / 2 - lb[0][1], table_z - lb[0][2]])
+    return body, leaf

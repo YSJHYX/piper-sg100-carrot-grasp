@@ -27,26 +27,18 @@ CARROT_KEY = 'temporary_carrot'
 
 
 def build_box(spec: dict, table_z: float) -> list:
-    """Temporary procedural open-top box; floor + 4 solid walls + rim."""
-    cx, cy = spec['center_xy_m']
+    """CC0 开口纸箱模型（poly.pizza i1lr4yJFY0），缩放至 spec 尺寸。"""
+    scene = trimesh.load(str(ROOT / 'assets/objects/box_open_cc0.glb'), force='scene')
     lx, ly, lz = spec['size_m']
-    t = spec['wall_thickness_m']
+    scale = np.array([lx / 0.372, ly / 0.281, lz / 0.213])
+    cx, cy = spec['center_xy_m']
     parts = []
-    floor = trimesh.creation.box(extents=[lx, ly, t])
-    floor.apply_translation([cx, cy, table_z + t / 2])
-    parts.append(('temporary_box_floor', floor))
-    for axis in (0, 1):
-        wall_length = (lx if axis == 0 else ly)
-        span = wall_length - 2 * t
-        for sign in (-1, 1):
-            wall = trimesh.creation.box(
-                extents=[span if axis == 0 else t,
-                         t if axis == 0 else span, lz])
-            center = [cx, cy]
-            center[1 - axis] += sign * (wall_length / 2 - t / 2)
-            wall.apply_translation([center[0], center[1], table_z + lz / 2])
-            parts.append(('temporary_box_wall', wall))
-    # 顶部完全敞开：不加任何沿口/顶盖，确保胡萝卜可放入
+    for gname, g in scene.geometry.items():
+        mesh = g.copy()
+        mesh.apply_scale(scale)
+        b = mesh.bounds
+        mesh.apply_translation([cx - (b[0][0] + b[1][0]) / 2, cy - (b[0][1] + b[1][1]) / 2, table_z - b[0][2]])
+        parts.append(('temporary_box_' + gname.split('_')[-1], mesh))
     return parts
 
 
@@ -75,13 +67,9 @@ def scene_dual(cfg: dict, local: dict) -> tuple:
             meshes.append(('temporary_table_leg', leg, [73, 88, 100]))
     for name, mesh in build_box(cfg['box'], cfg['table']['top_z_m']):
         meshes.append((name, mesh, [176, 124, 66]))
-    carrot = make_carrot(cfg['carrot'], cfg['table']['top_z_m'])
-    meshes.append((CARROT_KEY, carrot, [237, 112, 38]))
-    cap = trimesh.creation.cylinder(radius=.005, height=.012, sections=16)
-    cap.apply_transform(transform([cfg['carrot']['center_xy_m'][0],
-                                   cfg['carrot']['center_xy_m'][1] - .095,
-                                   carrot.center_mass[2]], [np.pi / 2, 0, 0]))
-    meshes.append(('temporary_carrot_stem', cap, [81, 130, 74]))
+    body, leaf = make_carrot(cfg['carrot'], cfg['table']['top_z_m']); carrot = body
+    meshes.append((CARROT_KEY, body, [237, 112, 38]))
+    meshes.append(('temporary_carrot_leaf', leaf, [81, 130, 74]))
     light = np.array([-.3, -.4, .86])
     top = cfg['table']['top_z_m']
     for name, mesh, color in list(meshes):
@@ -365,10 +353,9 @@ def main() -> None:
                 continue
             assert view['carrot_entirely_in_frustum'], (pose_name, key, view)
             # 基线为调校好的观测位姿；验证位姿只检查连续性，腕部自遮挡放宽。
-            # head 老师视角（对面平视，2026-11-16 定稿）下，盒子远侧墙天然遮挡胡萝卜
-            # 近端约一半（几何必然，真机同机位亦然），阈值按实际可见率放宽。
-            thresholds = {('baseline', 'head'): .45, ('baseline', 'wrist_right'): .75,
-                          ('alternate', 'head'): .35, ('alternate', 'wrist_right'): .5}
+            # 胡萝卜移至 Piper 右手侧（盒旁）后，平视老师机位不再有盒墙遮挡，恢复严格阈值
+            thresholds = {('baseline', 'head'): .75, ('baseline', 'wrist_right'): .75,
+                          ('alternate', 'head'): .5, ('alternate', 'wrist_right'): .5}
             threshold = thresholds[(pose_name, key)]
             assert view['visible_fraction'] > threshold, (pose_name, key, view)
     (ROOT / 'docs/CAMERA_DUAL_CHECK.json').write_text(json.dumps(report, indent=2) + '\n')

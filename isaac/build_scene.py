@@ -121,39 +121,36 @@ table = trimesh.creation.box(extents=t['size_m'])
 table.apply_translation(t['center_m'])
 add_mesh(stage, '/World/Table', table, mats['table'], uv=planar_uv(table, 2.0))
 
-# ---------- 4. 开口收纳盒 ----------
+# ---------- 4. 开口纸箱（CC0 模型 poly.pizza/i1lr4yJFY0，纸板纹理） ----------
 b = CFG['box']
-cx, cy = b['center_xy_m']; lx, ly, lz = b['size_m']; wt = b['wall_thickness_m']
+box_scene = trimesh.load(str(ROOT / 'assets/objects/box_open_cc0.glb'), force='scene')
+lx, ly, lz = b['size_m']
+bscale = np.array([lx / 0.372, ly / 0.281, lz / 0.213])
+bcx, bcy = b['center_xy_m']
 tz = t['top_z_m']
-floor = trimesh.creation.box(extents=[lx, ly, wt]); floor.apply_translation([cx, cy, tz + wt / 2])
-add_mesh(stage, '/World/Box/floor', floor, mats['box'], uv=planar_uv(floor, 2.0))
-for axis in (0, 1):
-    L = lx if axis == 0 else ly
-    for i, sign in enumerate((-1, 1)):
-        wall = trimesh.creation.box(extents=[L - 2 * wt if axis == 0 else wt,
-                                             wt if axis == 0 else L - 2 * wt, lz])
-        c = [cx, cy]; c[1 - axis] += sign * (L / 2 - wt / 2)
-        wall.apply_translation([c[0], c[1], tz + lz / 2])
-        add_mesh(stage, f'/World/Box/wall_{axis}_{i}', wall, mats['box'], uv=planar_uv(wall, 2.0))
+for gname, g in box_scene.geometry.items():
+    mesh = g.copy(); mesh.apply_scale(bscale)
+    bb = mesh.bounds
+    mesh.apply_translation([bcx - (bb[0][0] + bb[1][0]) / 2, bcy - (bb[0][1] + bb[1][1]) / 2, tz - bb[0][2]])
+    uvv = None
+    if getattr(g.visual, 'uv', None) is not None and len(g.visual.uv) == len(g.vertices):
+        uvv = np.array(g.visual.uv)[np.array(g.faces)]
+    add_mesh(stage, f'/World/Box/model_{gname}', mesh, mats['box'], uv=uvv)
 
 # ---------- 5. 胡萝卜 ----------
 c = CFG['carrot']
-# 仓库 make_carrot 同款实现（锥形凸包，轴沿+Y，底端贴桌面）
-def make_carrot(spec, table_z):
-    vertices, faces = [], []
-    segments = 48
-    for y, r in [(-.5, .80), (-.40, 1.0), (-.12, .90), (.15, .67), (.39, .38), (.5, spec["tip_radius_m"]/spec["base_radius_m"])]:
-        for angle in np.arange(segments)*2*np.pi/segments:
-            vertices.append([r*spec["base_radius_m"]*np.cos(angle), y*spec["length_m"], r*spec["base_radius_m"]*np.sin(angle)])
-    for ring in range(5):
-        for j in range(segments):
-            a = ring*segments+j; b = ring*segments+(j+1)%segments
-            faces.extend([[a,b,b+segments],[a,b+segments,a+segments]])
-    mesh = trimesh.Trimesh(vertices=vertices, faces=faces, process=False).convex_hull
-    mesh.apply_translation([*spec["center_xy_m"], table_z-mesh.bounds[0,2]])
-    return mesh
-carrot = make_carrot(c, tz)
-add_mesh(stage, '/World/Carrot', carrot, mats['carrot'])
+cs = trimesh.load(str(ROOT / 'assets/objects/carrot_cc0.glb'), force='scene')
+cscale = (c['length_m'] - 0.08) / 0.4
+ccx, ccy = c['center_xy_m']
+for gname, g in (('carrot_1', 'carrot'), ('carrot_2', 'leaf')):
+    mesh = cs.geometry[gname].copy(); mesh.apply_scale(cscale)
+    b = mesh.bounds
+    if gname == 'carrot_1':
+        mesh.apply_translation([ccx - (b[0][0] + b[1][0]) / 2, ccy - c['length_m'] / 2 - b[0][1], tz - b[0][2]])
+    else:
+        mesh.apply_translation([ccx - (b[0][0] + b[1][0]) / 2, ccy + c['length_m'] / 2 - b[0][1], tz - b[0][2]])
+    mat = mats['carrot'] if gname == 'carrot_1' else make_material(stage, 'mat_leaf', (0.25, 0.45, 0.20))
+    add_mesh(stage, f'/World/Carrot_{gname}', mesh, mat)
 
 # ---------- 6. 双臂：STL + FK 直接构建（URDF 转换器会静默丢网格，不可用） ----------
 flange_world = {}
