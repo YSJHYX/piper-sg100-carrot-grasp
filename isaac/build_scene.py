@@ -76,6 +76,7 @@ mats = {
     'box':    make_material(stage, 'mat_box', (0.55, 0.60, 0.66)),
     'carrot': make_material(stage, 'mat_carrot', (0.93, 0.44, 0.12)),
     'arm':    make_material(stage, 'mat_arm', (0.28, 0.36, 0.56), 0.30, 0.5),
+    'spacer': make_material(stage, 'mat_spacer', (0.56, 0.42, 0.71), 0.4),
 }
 
 # ---------- 3. 桌面 ----------
@@ -125,6 +126,12 @@ for side in ('right', 'left'):
     hand_poses, hand_vis = hand_fk(SG100_DIR, joints, poses['flange_link'] @ T_FLANGE_HAND)
     for i, (name, mesh) in enumerate(hand_vis):
         add_mesh(stage, f'/World/Arm_{side}/hand_{i}_{name}', mesh, mats['arm'])
+    # 短转接法兰柱：臂法兰 -> SG100 底座（旧单臂场景同款 80.87mm / 半径23mm，紫色临时几何体）
+    h = 0.08087
+    spacer = trimesh.creation.cylinder(radius=0.023, height=h, sections=48)
+    spacer.apply_transform(poses['flange_link'] @ np.array(
+        [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, h / 2], [0, 0, 0, 1]], dtype=float))
+    add_mesh(stage, f'/World/Arm_{side}/spacer', spacer, mats['spacer'])
     flange_world[side] = poses['flange_link']
     print(f'{side} 臂: {len(arm_vis)} 臂网格 + {len(hand_vis)} SG100 网格, 法兰 {np.round(poses["flange_link"][:3, 3], 4)}')
 
