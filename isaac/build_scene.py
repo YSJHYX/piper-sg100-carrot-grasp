@@ -22,7 +22,6 @@ CFG = json.loads((ROOT / 'config/scene_dual.json').read_text())
 URDF_DIR = ROOT / 'assets/local/piperx/src/piper_mjlab/assets/agilex_piper_x'
 ASSET_DIR = ROOT / 'isaac' / 'assets'
 ASSET_DIR.mkdir(parents=True, exist_ok=True)
-ARM_USD = ASSET_DIR / 'piperx_right.usd'
 
 sys.path.insert(0, str(ROOT / 'scripts'))
 from geometry import transform
@@ -40,12 +39,14 @@ def set_xform(prim, T):
     q = Rotation.from_matrix(T[:3, :3]).as_quat()
     x.AddOrientOp().Set(Gf.Quatf(float(q[3]), Gf.Vec3f(*[float(v) for v in q[:3]])))
 
-def make_material(stage, name, rgb, roughness=0.6):
+def make_material(stage, name, rgb, roughness=0.6, metalness=0.0):
     mat = UsdShade.Material.Define(stage, f'/World/Looks/{name}')
     shader = UsdShade.Shader.Define(stage, f'/World/Looks/{name}/shader')
     shader.CreateIdAttr("UsdPreviewSurface")
     shader.CreateInput("diffuseColor", Sdf.ValueTypeNames.Color3f).Set(Gf.Vec3f(*rgb))
     shader.CreateInput("roughness", Sdf.ValueTypeNames.Float).Set(roughness)
+    if metalness:
+        shader.CreateInput("metallic", Sdf.ValueTypeNames.Float).Set(metalness)
     mat.CreateSurfaceOutput().ConnectToSource(shader.ConnectableAPI(), "outputs:out")
     return mat
 
@@ -57,19 +58,6 @@ def add_mesh(stage, path, mesh, mat):
     UsdShade.MaterialBindingAPI(m.GetPrim()).Bind(mat)
     return m
 
-# ---------- 1. URDF -> USD（缓存） ----------
-if not (ARM_USD.is_dir() or ARM_USD.exists()):
-    from isaacsim.asset.importer.urdf import URDFImporter, URDFImporterConfig
-    cfg = URDFImporterConfig()
-    cfg.urdf_path = str(URDF_DIR / 'piper_x.urdf')
-    cfg.usd_path = str(ARM_USD)
-    cfg.fix_base = True
-    cfg.merge_fixed_joints = False
-    URDFImporter().import_urdf(cfg)
-if ARM_USD.is_dir():
-    ARM_USD = next(ARM_USD.rglob('*.usda'))
-print('USD:', ARM_USD)
-
 # ---------- 2. 新建场景 ----------
 ctx = omni.usd.get_context()
 ctx.new_stage()
@@ -77,12 +65,13 @@ stage = ctx.get_stage()
 UsdGeom.SetStageUpAxis(stage, UsdGeom.Tokens.z)
 UsdGeom.SetStageMetersPerUnit(stage, 1.0)
 stage.DefinePrim('/World', 'Xform')
+stage.SetEditTarget(Usd.EditTarget(stage.GetRootLayer()))  # 关键：锁定根layer，否则引用/覆盖会写进session layer而保存丢失
 
 mats = {
     'table':  make_material(stage, 'mat_table', (0.72, 0.68, 0.60)),
     'box':    make_material(stage, 'mat_box', (0.55, 0.60, 0.66)),
     'carrot': make_material(stage, 'mat_carrot', (0.93, 0.44, 0.12)),
-    'arm':    make_material(stage, 'mat_arm', (0.55, 0.60, 0.68), 0.35),
+    'arm':    make_material(stage, 'mat_arm', (0.28, 0.36, 0.56), 0.30, 0.5),
 }
 
 # ---------- 3. 桌面 ----------
@@ -116,42 +105,16 @@ carrot.apply_translation([c['center_xy_m'][0], c['center_xy_m'][1],
                           tz + c['length_m'] / 2])
 add_mesh(stage, '/World/Carrot', carrot, mats['carrot'])
 
-# ---------- 6. 双臂：FK 直写连杆位姿 ----------
+# ---------- 6. 双臂：STL + FK 直接构建（URDF 转换器会静默丢网格，不可用） ----------
 flange_world = {}
 for side in ('right', 'left'):
     a = CFG['arms'][side]
     base = repo_transform(a['base_xyz_m'], a['base_rpy_rad'])
-    poses, _ = piperx_fk(URDF_DIR, a['joint_positions_rad'], base)
-    prim = stage.DefinePrim(f'/World/Arm_{side}', 'Xform')
-    prim.GetReferences().AddReference(str(ARM_USD))
-    set_xform(prim, base)
-    try:
-        prim.GetVariantSets().GetVariantSet('Physics').SetVariantSelection('physx')
-    except Exception as e:
-        print(f'{side} variant 跳过:', e)
-    # 材质绑定（URDF 无材质）
-    for p in stage.Traverse():
-        s = str(p.GetPath())
-        if s.startswith(f'/World/Arm_{side}/') and p.GetTypeName() == 'Mesh':
-            if not UsdShade.MaterialBindingAPI(p).GetDirectBinding().GetMaterial():
-                UsdShade.MaterialBindingAPI(p).Bind(mats['arm'])
-    # 连杆局部变换 = inv(父世界) @ 子世界（父为 Arm prim 时用 base）
-    nset = 0
-    for p in stage.Traverse():
-        s = str(p.GetPath())
-        if not s.startswith(f'/World/Arm_{side}/') or p.GetName() not in poses:
-            continue
-        name = p.GetName()
-        parent = p.GetParent()
-        pname = parent.GetName()
-        if pname in poses:
-            parent_world = poses[pname]
-        else:  # 顶层链接的父是 Arm prim / world 链接
-            parent_world = base if name == 'base_link' else poses.get('world', base)
-        set_xform(p, np.linalg.inv(parent_world) @ poses[name])
-        nset += 1
+    poses, visuals = piperx_fk(URDF_DIR, a['joint_positions_rad'], base)
+    for i, (name, mesh) in enumerate(visuals):
+        add_mesh(stage, f'/World/Arm_{side}/vis_{i}_{name}', mesh, mats['arm'])
     flange_world[side] = poses['flange_link']
-    print(f'{side} 臂 FK 直写 {nset} 个连杆位姿; 法兰 {np.round(poses["flange_link"][:3, 3], 4)}')
+    print(f'{side} 臂: {len(visuals)} 个网格, 法兰 {np.round(poses["flange_link"][:3, 3], 4)}')
 
 # ---------- 7. 相机 ----------
 cams = CFG['observation_cameras']
@@ -177,6 +140,11 @@ for _ in range(4):
     app.update()
 ctx.save_as_stage(str(ASSET_DIR / 'scene_dual.usd'))
 print('USD 已保存')
+check = Usd.Stage.Open(str(ASSET_DIR / 'scene_dual.usd'), load=Usd.Stage.LoadAll)
+arm_meshes = sum(1 for q in check.Traverse() if q.GetTypeName() == 'Mesh' and '/Arm_' in str(q.GetPath()))
+total_meshes = sum(1 for q in check.Traverse() if q.GetTypeName() == 'Mesh')
+print(f'保存验证: 总Mesh={total_meshes} 臂Mesh={arm_meshes}')
+assert arm_meshes > 10, '臂引用在保存后丢失!'
 
 # ---------- 10. 渲染验证 ----------
 import omni.replicator.core as rep
