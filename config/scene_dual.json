@@ -98,7 +98,7 @@
     "asset_type": "temporary procedural tapered convex solid, NOT a scanned carrot",
     "center_xy_m": [
       0.18,
-      -0.06
+      0.25
     ],
     "length_m": 0.18,
     "base_radius_m": 0.018,
@@ -206,9 +206,9 @@
         0.08
       ],
       "rpy_rad": [
-        -1.5071,
-        -0.2993,
-        0.0269
+        -0.944,
+        -0.0531,
+        0.0046
       ],
       "horizontal_fov_deg": 75,
       "resolution_px": [

@@ -31,7 +31,9 @@ from geometry_dual import piperx_fk  # noqa: E402
 SG100_DIRS = {'right': ROOT / 'assets/local/sg100/right',
               'left': ROOT / 'assets/local/sg100/left'}
 SPACER_H = 0.04  # 短转接法兰（原 80.87mm 为带后伸件时代设计，底座已切平故缩短）
-T_FLANGE_HAND = transform([0, 0, SPACER_H], [0, 0, 0])
+# 安装旋转：零位下法兰 Z 朝世界+Y（水平），绕法兰 X 转 -90° 使手指朝世界 -Z（手心朝下），臂关节保持零位
+R_MOUNT = np.eye(4); R_MOUNT[:3, :3] = Rotation.from_euler('xyz', [-np.pi / 2, 0, 0]).as_matrix()
+T_FLANGE_HAND = R_MOUNT @ transform([0, 0, SPACER_H], [0, 0, 0])
 
 F = np.diag([1.0, -1.0, -1.0, 1.0])  # 光学(+Z前) -> USD相机(-Z前)
 
@@ -187,7 +189,7 @@ for side in ('right', 'left'):
     # 短转接法兰柱：臂法兰 -> SG100 底座（旧单臂场景同款 80.87mm / 半径23mm，紫色临时几何体）
     h = SPACER_H
     spacer = trimesh.creation.cylinder(radius=0.023, height=h, sections=48)
-    spacer.apply_transform(poses['flange_link'] @ np.array(
+    spacer.apply_transform(poses['flange_link'] @ R_MOUNT @ np.array(
         [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, h / 2], [0, 0, 0, 1]], dtype=float))
     add_mesh(stage, f'/World/Arm_{side}/spacer', spacer, mats['spacer'])
     flange_world[side] = poses['flange_link']

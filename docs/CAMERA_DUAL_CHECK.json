@@ -51,39 +51,39 @@
       "carrot_entirely_in_frustum": true,
       "projected_carrot_bounds_px": [
         [
-          520.1187957936153,
-          460.00185580900296
+          495.19681477726965,
+          539.2465964145349
         ],
         [
-          551.4720768625806,
-          528.7620955449295
+          534.8857857156079,
+          633.0381659667426
         ]
       ],
-      "carrot_alone_pixels": 901,
-      "visible_carrot_pixels": 810,
-      "visible_fraction": 0.8990011098779135,
+      "carrot_alone_pixels": 1455,
+      "visible_carrot_pixels": 1350,
+      "visible_fraction": 0.9278350515463918,
       "occluder_pixel_counts": {
-        "temporary_carrot_leaf": 91
+        "temporary_carrot_leaf": 105
       }
     },
     "wrist_right": {
       "T_world_optical": [
         [
-          0.9551974107892174,
-          0.29243497299089094,
-          -0.04560365109716469,
+          0.9985799595416359,
+          0.04028750776081615,
+          -0.034856579296415266,
           0.19999998733218532
         ],
         [
-          0.2959694317957863,
-          -0.9437679726910929,
-          0.14732314538124563,
+          0.05327347145446285,
+          -0.7546677245573278,
+          0.6539407945300979,
           -0.12454085608686224
         ],
         [
-          4.3174697214585094e-05,
-          -0.1542199737205305,
-          -0.9880365366936511,
+          4.050945126774687e-05,
+          -0.6548691031266383,
+          -0.755742321250502,
           1.182853519030039
         ],
         [
@@ -114,16 +114,16 @@
       "carrot_entirely_in_frustum": true,
       "projected_carrot_bounds_px": [
         [
-          583.2136116092768,
-          256.9728236919754
+          614.3327282053114,
+          352.51343115143055
         ],
         [
-          748.0250357412838,
-          647.6216807650123
+          680.4092881688681,
+          585.4501926861584
         ]
       ],
-      "carrot_alone_pixels": 17601,
-      "visible_carrot_pixels": 17601,
+      "carrot_alone_pixels": 7786,
+      "visible_carrot_pixels": 7786,
       "visible_fraction": 1.0,
       "occluder_pixel_counts": {}
     },
@@ -211,39 +211,39 @@
       "carrot_entirely_in_frustum": true,
       "projected_carrot_bounds_px": [
         [
-          520.1187957936153,
-          460.00185580900296
+          495.19681477726965,
+          539.2465964145349
         ],
         [
-          551.4720768625806,
-          528.7620955449295
+          534.8857857156079,
+          633.0381659667426
         ]
       ],
-      "carrot_alone_pixels": 901,
-      "visible_carrot_pixels": 810,
-      "visible_fraction": 0.8990011098779135,
+      "carrot_alone_pixels": 1455,
+      "visible_carrot_pixels": 1350,
+      "visible_fraction": 0.9278350515463918,
       "occluder_pixel_counts": {
-        "temporary_carrot_leaf": 91
+        "temporary_carrot_leaf": 105
       }
     },
     "wrist_right": {
       "T_world_optical": [
         [
-          0.82532286995948,
-          0.5598417937363888,
-          -0.07361607370588254,
+          0.9383512122012024,
+          0.26995514579562097,
+          -0.2159194799433326,
           0.16036859099632103
         ],
         [
-          0.5645125260182821,
-          -0.81507298293461,
-          0.1303136234571645,
+          0.34540703399336353,
+          -0.7072316683227594,
+          0.6168608823627206,
           -0.1300675021028871
         ],
         [
-          0.012952539917159547,
-          -0.14910800942974192,
-          -0.9887360786547615,
+          0.013819675410137875,
+          -0.6534122638731783,
+          -0.7568760994982514,
           1.1827257539484324
         ],
         [
@@ -257,16 +257,16 @@
       "carrot_entirely_in_frustum": true,
       "projected_carrot_bounds_px": [
         [
-          645.595172980356,
-          313.9646910976968
+          817.022594390582,
+          383.1093640181585
         ],
         [
-          894.8871418605339,
-          665.2844868532005
+          917.8237282858275,
+          615.2054794931308
         ]
       ],
-      "carrot_alone_pixels": 17916,
-      "visible_carrot_pixels": 17916,
+      "carrot_alone_pixels": 8459,
+      "visible_carrot_pixels": 8459,
       "visible_fraction": 1.0,
       "occluder_pixel_counts": {}
     },
@@ -312,12 +312,12 @@
     },
     "wrist_right": {
       "translation_change_m": 0.04001509359770235,
-      "rotation_change_rad": 0.2997163422789642
+      "rotation_change_rad": 0.29971634227896427
     },
     "wrist_left": {
       "translation_change_m": 0.0,
       "rotation_change_rad": 0.0
     },
-    "wrist_parent_transform_max_error": 2.220446049250313e-16
+    "wrist_parent_transform_max_error": 1.1102230246251565e-16
   }
 }
