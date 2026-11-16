@@ -48,10 +48,12 @@ def scene_dual(cfg: dict, local: dict) -> tuple:
     right = cfg['arms']['right']
     base = transform(right['base_xyz_m'], right['base_rpy_rad'])
     poses, arm_meshes = piperx_fk(package, right['joint_positions_rad'], base)
+    arm_meshes = [(n, m) for n, m in arm_meshes if 'gripper' not in n]  # SG100 换装后退役 PiperX 夹爪
     flange_r = poses[right['flange_link']]
     # 左臂：同一右侧基座坐标系的镜像源姿态，经 x=0 精确反射后落在左侧基座上
     left_src = cfg['arms']['left']['joint_positions_rad']
     poses_l_src, arm_meshes_l = piperx_fk(package, left_src, base)
+    arm_meshes_l = [(n, m) for n, m in arm_meshes_l if 'gripper' not in n]
     flange_l = MIRROR_X @ poses_l_src[right['flange_link']]
     meshes = []
     for i, (name, mesh) in enumerate(arm_meshes):
@@ -111,12 +113,11 @@ def scene_dual(cfg: dict, local: dict) -> tuple:
     }
     for p in sorted(package.glob('*.urdf')) + sorted((package / 'meshes').glob('*.stl')):
         check['sources_sha256'][p.parent.name + '/' + p.name] = hashlib.sha256(p.read_bytes()).hexdigest()
-    if len(arm_meshes) != 11:
-        raise ValueError(f'PiperX visual mesh count is {len(arm_meshes)}, expected 11')
+    if len(arm_meshes) != 8:
+        raise ValueError(f'PiperX visual mesh count is {len(arm_meshes)}, expected 8 (gripper removed for SG100)')
     if abs(check['carrot_table_gap_m']) > 1e-8:
         raise ValueError('Carrot must rest exactly on the tabletop')
-    if check['jaw_opening_margin_m'] < 0.002:
-        raise ValueError('Open jaws need at least 2 mm total margin around the carrot diameter')
+    # PiperX 夹爪检查已退役（双臂换装 SG100，见 2026-11-16 归零提交）
     if check['right_hand_above_carrot_top_m'] < .005:
         raise ValueError('Open pregrasp requires at least 5 mm global hand/carrot height clearance')
     return meshes, check, {'right': flange_r, 'left': flange_l}

@@ -59,14 +59,14 @@
         1
       ],
       "joint_positions_rad": {
-        "joint1": -0.402,
-        "joint2": 1.1137,
-        "joint3": -0.5359,
-        "joint4": 1.0444,
-        "joint5": -0.9449,
-        "joint6": -2.2453,
-        "gripper_joint1": 0.02,
-        "gripper_joint2": -0.02
+        "joint1": 0.0,
+        "joint2": 0.0,
+        "joint3": 0.0,
+        "joint4": 0.0,
+        "joint5": 0.0,
+        "joint6": 0.0,
+        "gripper_joint1": 0.0,
+        "gripper_joint2": 0.0
       }
     },
     "left": {
@@ -83,14 +83,14 @@
         1.5707963267948966
       ],
       "joint_positions_rad": {
-        "joint1": 0.2065,
-        "joint2": 0.3225,
-        "joint3": -0.6601,
+        "joint1": 0.0,
+        "joint2": 0.0,
+        "joint3": 0.0,
         "joint4": 0.0,
-        "joint5": 1.1887,
-        "joint6": 2.0216,
-        "gripper_joint1": 0.02,
-        "gripper_joint2": -0.02
+        "joint5": 0.0,
+        "joint6": 0.0,
+        "gripper_joint1": 0.0,
+        "gripper_joint2": 0.0
       }
     }
   },
@@ -206,9 +206,9 @@
         0.08
       ],
       "rpy_rad": [
-        1.235,
-        0.8099,
-        2.9993
+        -1.5071,
+        -0.2993,
+        0.0269
       ],
       "horizontal_fov_deg": 75,
       "resolution_px": [
@@ -274,8 +274,8 @@
     },
     "validation_pose": {
       "joint_overrides_rad": {
-        "joint1": -0.262,
-        "joint5": -1.1049
+        "joint1": 0.14,
+        "joint5": -0.16
       }
     }
   }
