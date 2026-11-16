@@ -146,8 +146,8 @@ cm.apply_scale(0.22 / L)
 ccx, ccy = c['center_xy_m']
 cb = cm.bounds
 cm.apply_translation([ccx - (cb[0][0] + cb[1][0]) / 2, ccy - (cb[0][1] + cb[1][1]) / 2, t['top_z_m'] - cb[0][2]])
-carrot_mat = make_textured_material(stage, 'mat_carrot_tex', ROOT / 'assets/textures/carrot_skin.png', 0.65)  # 纯橙+轻纹路，弃用原资产贴图
-cuv = np.array(cm.visual.uv)[np.array(cm.faces)] if getattr(cm.visual, 'uv', None) is not None and len(cm.visual.uv) == len(cm.vertices) else None
+carrot_mat = make_material(stage, 'mat_carrot_solid', (0.90, 0.44, 0.10), 0.62)  # 纯橙色
+cuv = None
 add_mesh(stage, '/World/Carrot', cm, carrot_mat, uv=cuv)
 
 # ---------- 6. 双臂：STL + FK 直接构建（URDF 转换器会静默丢网格，不可用） ----------
@@ -197,10 +197,21 @@ for cam, key in ((head, 'head'), (wrist, 'wrist_right')):
         2 * np.tan(np.deg2rad(spec['horizontal_fov_deg']) / 2) * 20.955)
     cam.CreateClippingRangeAttr().Set(Gf.Vec2f(0.01, 3.0))
 
-# ---------- 8. 灯光 ----------
-UsdLux.DomeLight.Define(stage, '/World/Dome').CreateIntensityAttr(1500)
+# ---------- 8. 灯光 + 地面（showcase 验证过的亮度组合） ----------
+gm = trimesh.creation.box(extents=[6.0, 6.0, 0.02]); gm.apply_translation([0, 0, -0.02])
+gmesh = UsdGeom.Mesh.Define(stage, '/World/GroundPlane')
+gmesh.CreatePointsAttr([Gf.Vec3f(*v) for v in gm.vertices])
+gmesh.CreateFaceVertexCountsAttr([3] * len(gm.faces))
+gmesh.CreateFaceVertexIndicesAttr([int(i) for i in gm.faces.flatten()])
+gmat = UsdShade.Material.Define(stage, '/World/Looks/mat_ground')
+gsh = UsdShade.Shader.Define(stage, '/World/Looks/mat_ground/shader')
+gsh.CreateIdAttr('UsdPreviewSurface')
+gsh.CreateInput('diffuseColor', Sdf.ValueTypeNames.Color3f).Set(Gf.Vec3f(0.38, 0.40, 0.42))
+gmat.CreateSurfaceOutput().ConnectToSource(gsh.ConnectableAPI(), 'outputs:out')
+UsdShade.MaterialBindingAPI(gmesh.GetPrim()).Bind(gmat)
+UsdLux.DomeLight.Define(stage, '/World/Dome').CreateIntensityAttr(350)
 sun = UsdLux.DistantLight.Define(stage, '/World/Sun')
-sun.CreateIntensityAttr(600)
+sun.CreateIntensityAttr(450)
 sun.AddRotateXYZOp().Set((-35, 0, -20))
 
 # ---------- 9. 保存 ----------
