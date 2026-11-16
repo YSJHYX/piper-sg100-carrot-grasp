@@ -33,3 +33,37 @@ def motion(axis: np.ndarray, angle: float) -> np.ndarray:
 
 def points(matrix: np.ndarray, vertices: np.ndarray) -> np.ndarray:
     return vertices @ matrix[:3, :3].T + matrix[:3, 3]
+
+
+def hand_fk(source, joints, world):
+    """SG100 hand FK over corrected MJCF body/geom frames, original STL triangles."""
+    import xml.etree.ElementTree as ET
+    import trimesh
+    root = ET.parse(source / "hand.xml").getroot()
+    mesh_paths = {m.get("name"): source / "meshes" / m.get("file")
+                  for m in root.findall("asset/mesh") if not m.get("name").startswith("right_photo_")}
+    poses, visuals = {}, []
+
+    def visit(body, parent):
+        pose = parent @ transform(vec(body.get("pos")),
+                                  quat=vec(body.get("quat"), "1 0 0 0"))
+        for joint in body.findall("joint"):
+            q = joints[joint.get("name")]
+            lower, upper = vec(joint.get("range"))
+            if not lower <= q <= upper:
+                raise ValueError(f"SG100 joint out of limits: {joint.get('name')}")
+            pivot = vec(joint.get("pos"))
+            pose = pose @ transform(pivot) @ motion(vec(joint.get("axis")), q) @ transform(-pivot)
+        poses[body.get("name")] = pose
+        for geom in body.findall("geom"):
+            if geom.get("mesh") not in mesh_paths or "_collision_" not in geom.get("name", ""):
+                continue
+            mesh = trimesh.load_mesh(mesh_paths[geom.get("mesh")], process=False)
+            local = transform(vec(geom.get("pos")), quat=vec(geom.get("quat"), "1 0 0 0"))
+            mesh.vertices = points(pose @ local, mesh.vertices)
+            visuals.append(("sg100/" + body.get("name"), mesh))
+        for child in body.findall("body"):
+            visit(child, pose)
+
+    visit(root.find("worldbody/body"), world)
+    return poses, visuals

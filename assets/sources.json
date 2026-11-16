@@ -79,5 +79,27 @@
         "bytes": 162084
       }
     ]
+  },
+  "sg100": {
+    "repository": "https://github.com/ZhuWeiwen315/manus-sg100-teleop",
+    "commit": "4873f8d9206bced855563f659873883cab8a5fa0",
+    "path": "wsl/sg100_mujoco/sg100_hands/right",
+    "license_review": "No explicit redistribution license confirmed; hand.xml and 12 STLs stay external (assets/local/sg100, gitignored), fetched with a private token at the pinned commit. Metadata only in-repo.",
+    "local_dir": "assets/local/sg100/right",
+    "files": [
+      "hand.xml",
+      "base_link.STL",
+      "index_link1.STL",
+      "index_link2.STL",
+      "index_link3.STL",
+      "little_link1.STL",
+      "little_link2.STL",
+      "little_link3.STL",
+      "middle_link1.STL",
+      "middle_link2.STL",
+      "thumb_link1.STL",
+      "thumb_link2.STL",
+      "thumb_link3.STL"
+    ]
   }
 }
