@@ -31,8 +31,8 @@ from geometry_dual import piperx_fk  # noqa: E402
 SG100_DIRS = {'right': ROOT / 'assets/local/sg100/right',
               'left': ROOT / 'assets/local/sg100/left'}
 SPACER_H = 0.04  # 短转接法兰（原 80.87mm 为带后伸件时代设计，底座已切平故缩短）
-# 安装旋转：零位下法兰 Z 朝世界+Y（水平），绕法兰 X 转 -90° 使手指朝世界 -Z（手心朝下），臂关节保持零位
-R_MOUNT = np.eye(4); R_MOUNT[:3, :3] = Rotation.from_euler('xyz', [-np.pi / 2, 0, 0]).as_matrix()
+# 安装旋转：绕法兰 Z 转 180°——手指保持沿法兰 Z 朝世界 +Y（朝前），掌面翻转向下，臂关节保持零位
+R_MOUNT = np.eye(4); R_MOUNT[:3, :3] = np.diag([-1.0, -1.0, 1.0])  # Rz(180): 手指沿法兰Z朝前，掌面翻转向下
 T_FLANGE_HAND = R_MOUNT @ transform([0, 0, SPACER_H], [0, 0, 0])
 
 F = np.diag([1.0, -1.0, -1.0, 1.0])  # 光学(+Z前) -> USD相机(-Z前)
