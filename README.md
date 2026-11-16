@@ -20,7 +20,7 @@ PiperX 模型取自 orcabotics/piperx-mjlab-public（MIT 许可），固定 comm
 
 | 观测相机 | 安装与参数 | 画面 |
 |---|---|---|
-| 头部相机 head | 世界系 xyz=(0, 0.52, 1.28)，水平视场角 68°，1280×960，置于机械臂对面俯瞰桌面 | [头部画面](previews/head_camera_view.png) |
+| 头部相机 head | 世界系 xyz=(0, 1.00, 1.60)，水平视场角 68°，1280×960，置于机械臂对面俯瞰桌面 | [头部画面](previews/head_camera_view.png) |
 | 右腕相机 wrist_R | 活动臂法兰系，xyz=(0, −0.24, 0.08)，rpy=(−1.3425, −0.023, 0.0987)，75°，1280×960；安装角经数值解算精确对准胡萝卜 | [右腕画面](previews/wrist_right_camera_view.png) |
 | 左腕相机 wrist_L | 停泊臂镜像法兰系，同侧移量，rpy=(−1.7814, −0.6278, −1.2217)，朝向自身前方桌面区域 | [左腕画面](previews/wrist_left_camera_view.png) |
 

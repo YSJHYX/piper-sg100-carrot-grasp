@@ -28,7 +28,8 @@ from geometry import transform
 from geometry import hand_fk
 from geometry_dual import piperx_fk  # noqa: E402
 
-SG100_DIR = ROOT / 'assets/local/sg100/right'
+SG100_DIRS = {'right': ROOT / 'assets/local/sg100/right',
+              'left': ROOT / 'assets/local/sg100/left'}
 T_FLANGE_HAND = transform([0, 0, 0.08087], [0, 0, 0])  # 旧单臂场景的法兰-手爪变换
 
 F = np.diag([1.0, -1.0, -1.0, 1.0])  # 光学(+Z前) -> USD相机(-Z前)
@@ -119,11 +120,19 @@ for side in ('right', 'left'):
     arm_vis = [(n, m) for n, m in visuals if 'gripper' not in n]  # 去掉 PiperX 自带夹爪
     for i, (name, mesh) in enumerate(arm_vis):
         add_mesh(stage, f'/World/Arm_{side}/vis_{i}_{name}', mesh, mats['arm'])
-    # SG100 手爪（零位张开），左手暂用右手模型（厂商左手模型待接入）
+    # SG100 手爪（零位张开）：右手用修正版+去后伸底座，左手用 sg100_left.xml（原生无后伸件）
     import xml.etree.ElementTree as ET
-    hroot = ET.parse(SG100_DIR / 'hand.xml').getroot()
+    hdir = SG100_DIRS[side]
+    hroot = ET.parse(hdir / 'hand.xml').getroot()
     joints = {j.get('name'): 0.0 for j in hroot.iter('joint')}
-    hand_poses, hand_vis = hand_fk(SG100_DIR, joints, poses['flange_link'] @ T_FLANGE_HAND)
+    hand_poses, hand_vis = hand_fk(hdir, joints, poses['flange_link'] @ T_FLANGE_HAND)
+    if side == 'right':
+        hand_vis = [(n, m) for n, m in hand_vis if n != 'sg100/base_link']
+        base = trimesh.load_mesh(hdir / 'meshes/base_link.STL', process=False)
+        base.update_faces(base.triangles_center[:, 2] >= -0.001)  # 切掉 z<0 后伸件
+        from geometry import points as _gpts
+        base.vertices = _gpts(hand_poses['base_link'], base.vertices)
+        hand_vis.append(('sg100/base_trimmed', base))
     for i, (name, mesh) in enumerate(hand_vis):
         add_mesh(stage, f'/World/Arm_{side}/hand_{i}_{name}', mesh, mats['arm'])
     # 短转接法兰柱：臂法兰 -> SG100 底座（旧单臂场景同款 80.87mm / 半径23mm，紫色临时几何体）
