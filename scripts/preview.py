@@ -47,5 +47,15 @@ def make_carrot(spec: dict, table_z: float):
     mesh.apply_scale(0.22 / L)
     cx, cy = spec['center_xy_m']
     b = mesh.bounds
-    mesh.apply_translation([cx - (b[0][0] + b[1][0]) / 2, cy - (b[0][1] + b[1][1]) / 2, table_z - b[0][2]])
-    return mesh, None
+    yv = mesh.vertices[:, 1]
+    yth = yv.min() + 0.8 * (yv.max() - yv.min())
+    leaf_mask = mesh.triangles_center[:, 1] > yth
+    body = mesh.copy(); body.update_faces(~leaf_mask)
+    leaf = mesh.copy(); leaf.update_faces(leaf_mask)
+    for m2 in (body, leaf):
+        b = m2.bounds
+        pass
+    b = body.bounds  # 用合并前 bounds 平移两段（同一变换）
+    off = [cx - (b[0][0] + b[1][0]) / 2, cy - (b[0][1] + b[1][1]) / 2, table_z - mesh.bounds[0][2]]
+    body.apply_translation(off); leaf.apply_translation(off)
+    return body, (leaf if len(leaf.faces) else None)

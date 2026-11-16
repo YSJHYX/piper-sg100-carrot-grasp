@@ -146,9 +146,18 @@ cm.apply_scale(0.22 / L)
 ccx, ccy = c['center_xy_m']
 cb = cm.bounds
 cm.apply_translation([ccx - (cb[0][0] + cb[1][0]) / 2, ccy - (cb[0][1] + cb[1][1]) / 2, t['top_z_m'] - cb[0][2]])
-carrot_mat = make_material(stage, 'mat_carrot_solid', (0.90, 0.44, 0.10), 0.62)  # 纯橙色
-cuv = None
-add_mesh(stage, '/World/Carrot', cm, carrot_mat, uv=cuv)
+carrot_mat = make_material(stage, 'mat_carrot_solid', (0.90, 0.44, 0.10), 0.62)
+leaf_mat = make_material(stage, 'mat_leaf', (0.22, 0.42, 0.16), 0.7)
+# 模型 +Y 末端 ~20% 是叶簇几何（顶点密度高），拆开染绿
+yv = cm.vertices[:, 1]
+yth = yv.min() + 0.8 * (yv.max() - yv.min())
+leaf_mask = cm.triangles_center[:, 1] > yth
+body = cm.copy(); body.update_faces(~leaf_mask)
+leaf = cm.copy(); leaf.update_faces(leaf_mask)
+add_mesh(stage, '/World/Carrot', body, carrot_mat)
+if len(leaf.faces):
+    add_mesh(stage, '/World/Carrot_leaf', leaf, leaf_mat)
+    print(f'萝卜叶簇: {len(leaf.faces)} 面 / 身体 {len(body.faces)} 面')
 
 # ---------- 6. 双臂：STL + FK 直接构建（URDF 转换器会静默丢网格，不可用） ----------
 flange_world = {}

@@ -51,18 +51,20 @@
       "carrot_entirely_in_frustum": true,
       "projected_carrot_bounds_px": [
         [
-          523.1393180333936,
-          455.46733512957815
+          520.1187957936153,
+          460.00185580900296
         ],
         [
-          553.9106359228299,
-          522.9367291991973
+          551.4720768625806,
+          528.7620955449295
         ]
       ],
-      "carrot_alone_pixels": 1077,
-      "visible_carrot_pixels": 1077,
-      "visible_fraction": 1.0,
-      "occluder_pixel_counts": {}
+      "carrot_alone_pixels": 901,
+      "visible_carrot_pixels": 810,
+      "visible_fraction": 0.8990011098779135,
+      "occluder_pixel_counts": {
+        "temporary_carrot_leaf": 91
+      }
     },
     "wrist_right": {
       "T_world_optical": [
@@ -112,20 +114,21 @@
       "carrot_entirely_in_frustum": true,
       "projected_carrot_bounds_px": [
         [
-          431.26599186549294,
-          343.7816162316918
+          405.01702327548213,
+          321.2536877265542
         ],
         [
-          893.6000946905106,
-          632.3942441681112
+          843.9163079990587,
+          594.7617819733266
         ]
       ],
-      "carrot_alone_pixels": 34428,
-      "visible_carrot_pixels": 32167,
-      "visible_fraction": 0.9343267108167771,
+      "carrot_alone_pixels": 27713,
+      "visible_carrot_pixels": 25588,
+      "visible_fraction": 0.923321185003428,
       "occluder_pixel_counts": {
-        "piperx/gripper_link1": 284,
-        "piperx/gripper_link2": 1977
+        "piperx/gripper_link1": 16,
+        "piperx/gripper_link2": 2108,
+        "temporary_carrot_leaf": 1
       }
     },
     "wrist_left": {
@@ -176,16 +179,16 @@
       "carrot_entirely_in_frustum": true,
       "projected_carrot_bounds_px": [
         [
-          920.14484708224,
-          38.63179124303696
+          912.9318235238502,
+          75.276604652765
         ],
         [
-          1098.9389947654656,
-          342.80025433682624
+          1084.063353382544,
+          364.17264705905814
         ]
       ],
-      "carrot_alone_pixels": 13721,
-      "visible_carrot_pixels": 13721,
+      "carrot_alone_pixels": 11127,
+      "visible_carrot_pixels": 11127,
       "visible_fraction": 1.0,
       "occluder_pixel_counts": {}
     }
@@ -222,18 +225,20 @@
       "carrot_entirely_in_frustum": true,
       "projected_carrot_bounds_px": [
         [
-          523.1393180333936,
-          455.46733512957815
+          520.1187957936153,
+          460.00185580900296
         ],
         [
-          553.9106359228299,
-          522.9367291991973
+          551.4720768625806,
+          528.7620955449295
         ]
       ],
-      "carrot_alone_pixels": 1077,
-      "visible_carrot_pixels": 1077,
-      "visible_fraction": 1.0,
-      "occluder_pixel_counts": {}
+      "carrot_alone_pixels": 901,
+      "visible_carrot_pixels": 810,
+      "visible_fraction": 0.8990011098779135,
+      "occluder_pixel_counts": {
+        "temporary_carrot_leaf": 91
+      }
     },
     "wrist_right": {
       "T_world_optical": [
@@ -266,20 +271,19 @@
       "carrot_entirely_in_frustum": true,
       "projected_carrot_bounds_px": [
         [
-          565.2715462651887,
-          296.2698049786935
+          543.8335362829777,
+          275.0668563662442
         ],
         [
-          967.458692092533,
-          572.1763674152638
+          923.6830400184983,
+          535.0204944923929
         ]
       ],
-      "carrot_alone_pixels": 28328,
-      "visible_carrot_pixels": 23219,
-      "visible_fraction": 0.8196484044055352,
+      "carrot_alone_pixels": 22759,
+      "visible_carrot_pixels": 17792,
+      "visible_fraction": 0.7817566676919021,
       "occluder_pixel_counts": {
-        "piperx/gripper_link1": 43,
-        "piperx/gripper_link2": 5066
+        "piperx/gripper_link2": 4967
       }
     },
     "wrist_left": {
@@ -313,16 +317,16 @@
       "carrot_entirely_in_frustum": true,
       "projected_carrot_bounds_px": [
         [
-          920.14484708224,
-          38.63179124303696
+          912.9318235238502,
+          75.276604652765
         ],
         [
-          1098.9389947654656,
-          342.80025433682624
+          1084.063353382544,
+          364.17264705905814
         ]
       ],
-      "carrot_alone_pixels": 13721,
-      "visible_carrot_pixels": 13721,
+      "carrot_alone_pixels": 11127,
+      "visible_carrot_pixels": 11127,
       "visible_fraction": 1.0,
       "occluder_pixel_counts": {}
     }
