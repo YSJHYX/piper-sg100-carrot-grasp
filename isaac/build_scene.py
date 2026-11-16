@@ -30,7 +30,8 @@ from geometry_dual import piperx_fk  # noqa: E402
 
 SG100_DIRS = {'right': ROOT / 'assets/local/sg100/right',
               'left': ROOT / 'assets/local/sg100/left'}
-T_FLANGE_HAND = transform([0, 0, 0.08087], [0, 0, 0])  # 旧单臂场景的法兰-手爪变换
+SPACER_H = 0.04  # 短转接法兰（原 80.87mm 为带后伸件时代设计，底座已切平故缩短）
+T_FLANGE_HAND = transform([0, 0, SPACER_H], [0, 0, 0])
 
 F = np.diag([1.0, -1.0, -1.0, 1.0])  # 光学(+Z前) -> USD相机(-Z前)
 
@@ -55,11 +56,44 @@ def make_material(stage, name, rgb, roughness=0.6, metalness=0.0):
     mat.CreateSurfaceOutput().ConnectToSource(shader.ConnectableAPI(), "outputs:out")
     return mat
 
-def add_mesh(stage, path, mesh, mat):
+def planar_uv(mesh, scale=1.0):
+    """按三角形主法线方向投影生成 face-varying 平面 UV"""
+    tri, n = mesh.triangles, mesh.face_normals
+    ax = np.abs(n).argmax(1)
+    uv = np.zeros((len(mesh.faces), 3, 2))
+    for a in range(3):
+        m = ax == a
+        if not m.any():
+            continue
+        o1, o2 = [i for i in range(3) if i != a]
+        uv[m, :, 0] = tri[m][:, :, o1]
+        uv[m, :, 1] = tri[m][:, :, o2]
+    lo, hi = uv.reshape(-1, 2).min(0), uv.reshape(-1, 2).max(0)
+    return (uv - lo) / np.maximum(hi - lo, 1e-9) * scale
+
+def make_textured_material(stage, name, tex_path, roughness=0.7):
+    mat = UsdShade.Material.Define(stage, f'/World/Looks/{name}')
+    shader = UsdShade.Shader.Define(stage, f'/World/Looks/{name}/shader')
+    shader.CreateIdAttr('UsdPreviewSurface')
+    uvx = UsdShade.Shader.Define(stage, f'/World/Looks/{name}/uvx')
+    uvx.CreateIdAttr('UsdUVTexture')
+    uvx.CreateInput('file', Sdf.ValueTypeNames.Asset).Set(Sdf.AssetPath(str(tex_path)))
+    uvx.CreateInput('sourceColorSpace', Sdf.ValueTypeNames.Token).Set('sRGB')
+    uvx.CreateOutput('rgb', Sdf.ValueTypeNames.Float3)
+    shader.CreateInput('diffuseColor', Sdf.ValueTypeNames.Color3f).ConnectToSource(
+        Sdf.Path(f'/World/Looks/{name}/uvx.outputs:rgb'))
+    shader.CreateInput('roughness', Sdf.ValueTypeNames.Float).Set(roughness)
+    mat.CreateSurfaceOutput().ConnectToSource(shader.ConnectableAPI(), 'outputs:out')
+    return mat
+
+def add_mesh(stage, path, mesh, mat, uv=None):
     m = UsdGeom.Mesh.Define(stage, path)
     m.CreatePointsAttr([Gf.Vec3f(*v) for v in mesh.vertices])
     m.CreateFaceVertexCountsAttr([3] * len(mesh.faces))
     m.CreateFaceVertexIndicesAttr([int(i) for i in mesh.faces.flatten()])
+    if uv is not None:
+        st = UsdGeom.PrimvarsAPI(m.GetPrim()).CreatePrimvar('st', Sdf.ValueTypeNames.TexCoord2fArray, 'faceVarying')
+        st.Set([Gf.Vec2f(*map(float, c)) for tri_u in uv for c in tri_u])
     UsdShade.MaterialBindingAPI(m.GetPrim()).Bind(mat)
     return m
 
@@ -72,9 +106,10 @@ UsdGeom.SetStageMetersPerUnit(stage, 1.0)
 stage.DefinePrim('/World', 'Xform')
 stage.SetEditTarget(Usd.EditTarget(stage.GetRootLayer()))  # 关键：锁定根layer，否则引用/覆盖会写进session layer而保存丢失
 
+TEX = ROOT / 'assets/textures'
 mats = {
-    'table':  make_material(stage, 'mat_table', (0.72, 0.68, 0.60)),
-    'box':    make_material(stage, 'mat_box', (0.55, 0.60, 0.66)),
+    'table':  make_textured_material(stage, 'mat_table', TEX / 'wood_color.jpg', 0.55),
+    'box':    make_textured_material(stage, 'mat_box', TEX / 'cardboard_color.jpg', 0.8),
     'carrot': make_material(stage, 'mat_carrot', (0.93, 0.44, 0.12)),
     'arm':    make_material(stage, 'mat_arm', (0.28, 0.36, 0.56), 0.30, 0.5),
     'spacer': make_material(stage, 'mat_spacer', (0.56, 0.42, 0.71), 0.4),
@@ -84,14 +119,14 @@ mats = {
 t = CFG['table']
 table = trimesh.creation.box(extents=t['size_m'])
 table.apply_translation(t['center_m'])
-add_mesh(stage, '/World/Table', table, mats['table'])
+add_mesh(stage, '/World/Table', table, mats['table'], uv=planar_uv(table, 2.0))
 
 # ---------- 4. 开口收纳盒 ----------
 b = CFG['box']
 cx, cy = b['center_xy_m']; lx, ly, lz = b['size_m']; wt = b['wall_thickness_m']
 tz = t['top_z_m']
 floor = trimesh.creation.box(extents=[lx, ly, wt]); floor.apply_translation([cx, cy, tz + wt / 2])
-add_mesh(stage, '/World/Box/floor', floor, mats['box'])
+add_mesh(stage, '/World/Box/floor', floor, mats['box'], uv=planar_uv(floor, 2.0))
 for axis in (0, 1):
     L = lx if axis == 0 else ly
     for i, sign in enumerate((-1, 1)):
@@ -99,16 +134,25 @@ for axis in (0, 1):
                                              wt if axis == 0 else L - 2 * wt, lz])
         c = [cx, cy]; c[1 - axis] += sign * (L / 2 - wt / 2)
         wall.apply_translation([c[0], c[1], tz + lz / 2])
-        add_mesh(stage, f'/World/Box/wall_{axis}_{i}', wall, mats['box'])
+        add_mesh(stage, f'/World/Box/wall_{axis}_{i}', wall, mats['box'], uv=planar_uv(wall, 2.0))
 
 # ---------- 5. 胡萝卜 ----------
 c = CFG['carrot']
-carrot = trimesh.creation.capsule(radius=c['base_radius_m'],
-                                  height=max(0.01, c['length_m'] - 2 * c['base_radius_m']),
-                                  count=[32, 16])
-carrot.apply_transform(trimesh.transformations.rotation_matrix(-np.pi / 2, [1, 0, 0]))
-carrot.apply_translation([c['center_xy_m'][0], c['center_xy_m'][1],
-                          tz + c['length_m'] / 2])
+# 仓库 make_carrot 同款实现（锥形凸包，轴沿+Y，底端贴桌面）
+def make_carrot(spec, table_z):
+    vertices, faces = [], []
+    segments = 48
+    for y, r in [(-.5, .80), (-.40, 1.0), (-.12, .90), (.15, .67), (.39, .38), (.5, spec["tip_radius_m"]/spec["base_radius_m"])]:
+        for angle in np.arange(segments)*2*np.pi/segments:
+            vertices.append([r*spec["base_radius_m"]*np.cos(angle), y*spec["length_m"], r*spec["base_radius_m"]*np.sin(angle)])
+    for ring in range(5):
+        for j in range(segments):
+            a = ring*segments+j; b = ring*segments+(j+1)%segments
+            faces.extend([[a,b,b+segments],[a,b+segments,a+segments]])
+    mesh = trimesh.Trimesh(vertices=vertices, faces=faces, process=False).convex_hull
+    mesh.apply_translation([*spec["center_xy_m"], table_z-mesh.bounds[0,2]])
+    return mesh
+carrot = make_carrot(c, tz)
 add_mesh(stage, '/World/Carrot', carrot, mats['carrot'])
 
 # ---------- 6. 双臂：STL + FK 直接构建（URDF 转换器会静默丢网格，不可用） ----------
@@ -136,7 +180,7 @@ for side in ('right', 'left'):
     for i, (name, mesh) in enumerate(hand_vis):
         add_mesh(stage, f'/World/Arm_{side}/hand_{i}_{name}', mesh, mats['arm'])
     # 短转接法兰柱：臂法兰 -> SG100 底座（旧单臂场景同款 80.87mm / 半径23mm，紫色临时几何体）
-    h = 0.08087
+    h = SPACER_H
     spacer = trimesh.creation.cylinder(radius=0.023, height=h, sections=48)
     spacer.apply_transform(poses['flange_link'] @ np.array(
         [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, h / 2], [0, 0, 0, 1]], dtype=float))

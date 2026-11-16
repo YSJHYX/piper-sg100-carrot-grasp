@@ -23,7 +23,7 @@
   "box": {
     "asset_type": "temporary procedural open-top box, NOT a scanned or purchased product",
     "center_xy_m": [
-      0.0,
+      -0.22,
       0.16
     ],
     "size_m": [
@@ -59,12 +59,12 @@
         1
       ],
       "joint_positions_rad": {
-        "joint1": 0.6565,
-        "joint2": 1.1029,
-        "joint3": -0.3308,
-        "joint4": 0.0,
-        "joint5": -0.3888,
-        "joint6": -1.0188,
+        "joint1": -0.402,
+        "joint2": 1.1564,
+        "joint3": -0.4824,
+        "joint4": 0.9482,
+        "joint5": -0.9449,
+        "joint6": -2.2453,
         "gripper_joint1": 0.02,
         "gripper_joint2": -0.02
       }
@@ -97,7 +97,7 @@
   "carrot": {
     "asset_type": "temporary procedural tapered convex solid, NOT a scanned carrot",
     "center_xy_m": [
-      0.0,
+      0.18,
       -0.06
     ],
     "length_m": 0.18,
@@ -170,11 +170,11 @@
       "parent_frame": "world",
       "xyz_m": [
         0.0,
-        1.0,
-        1.6
+        1.35,
+        1.5
       ],
       "rpy_rad": [
-        2.1817,
+        2.0344,
         0.0,
         0.0
       ],
@@ -206,9 +206,9 @@
         0.08
       ],
       "rpy_rad": [
-        -1.3425,
-        -0.023,
-        0.0987
+        -1.4134,
+        -0.0069,
+        0.0241
       ],
       "horizontal_fov_deg": 75,
       "resolution_px": [
@@ -274,8 +274,8 @@
     },
     "validation_pose": {
       "joint_overrides_rad": {
-        "joint1": 0.8,
-        "joint5": -0.55
+        "joint1": -0.262,
+        "joint5": -1.1049
       }
     }
   }
