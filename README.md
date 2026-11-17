@@ -6,11 +6,13 @@
 
 ![老师视角](previews/isaac_teacher_view.png)
 
-## 当前状态（2026-11-16）
+## 当前状态（2026-11-17）
 
 | 项 | 状态 |
 |---|---|
 | 双臂 PiperX | ✅ 关节全零初始位（URDF 零位），真实 STL + FK 直写位姿 |
+| gym 环境 | ✅ `PiperVLAEnv`（isaac/env.py）：reset 带种子随机化、step=末端位姿增量+夹爪、URDF 限位 IK、成功判定；冒烟全绿（`6b62eb4`） |
+| SG100 挂进 env | 🔨 进行中：已定架构「烘焙进臂 USD」（`bake_hand_usd.py`），掌基并入法兰 + 指节 articulation link；捏取姿态采用 AVP-SG100 语义表 FK 审计值（拇指对掌 79°/外展 -30°）；**手指驱动尚未打通**（见已知边界） |
 | 双 SG100 手爪 | ✅ 右手修正版（底座平面切割）+ 左手 sg100_left.xml，全零张手位；转接件 Rz(180°) 安装 → **手指朝前、掌心向下**（臂保持零位） |
 | 转接法兰 | ✅ 40mm 短柱（紫色临时几何体，未做厂商校核） |
 | 胡萝卜 | ✅ Sketchfab CC-BY「Realistic Carrot」(Ati/azripxd)，30k 顶点，纯橙渲染 + 顶端 20% 染绿缨 |
@@ -39,13 +41,20 @@
 - `build_scene.py`：从 scene_dual.json 构建 USD——臂网格 STL+FK 直写（URDF 转换器会静默丢网格，不可用）、SG100 经 hand_fk 挂载、物体资产加载缩放、贴图材质、灯光+地面烘焙
 - `run_env.sh`：运行环境变量（root/Vulkan loader/NVIDIA ICD）
 - `setup_env.sh`：AutoDL 容器一次性环境修复（GLVND→Vulkan loader 编译，幂等）
+- `env.py`：`PiperVLAEnv` gym 环境（Isaac 6.2 Newton）。reset(randomize, seed) 双臂回零 + 萝卜/托盘随机摆放；step(7 维动作) = 末端位姿增量 + 夹爪开合 → IK（URDF 真实限位、warm start）→ 关节位置驱动；观测 head 224×224 RGB + qpos(7=6 关节+夹爪) + 法兰位姿；success=萝卜包围盒中心入托盘
+- `import_arm_usd.py`：从 URDF 重建 `isaac/assets/piperx_*.usd`（Isaac 6.2 URDFImporter API；`isaac/assets/` 不进 git，丢了随时重建）
+- `bake_hand_usd.py`：把 SG100 烘焙进臂 USD（掌基并入 flange_link、指节嵌套 link + RevoluteJoint，apiSchemas 补 NewtonJointAPI/NewtonMassAPI；产出 right/left 两版）
+- `test_env_hand.py`：SG100 集成冒烟测试（夹爪驱动跟踪 / 臂动作回归 / 抓取尝试）
 - `ENV_NOTES.md`：踩坑记录（Vulkan 三层根因、USD prim 命名/材质/会话层陷阱）
 
 运行：
 
 ```bash
 source isaac/run_env.sh
-$ENV_PYTHON isaac/build_scene.py   # 重建 scene_dual.usd + 双视角验证渲染
+$ENV_PYTHON isaac/build_scene.py       # 重建 scene_dual.usd + 双视角验证渲染
+$ENV_PYTHON isaac/import_arm_usd.py    # 重建臂 USD（含 Physics variant payloads）
+$ENV_PYTHON isaac/bake_hand_usd.py     # SG100 烘进臂 USD（纯 CPU，无需 Isaac）
+$ENV_PYTHON /tmp/test_env_hand.py      # 冒烟（渲染不可用时自动物理-only 降级）
 ```
 
 ## 相机约定（重要）
@@ -82,4 +91,11 @@ $ENV_PYTHON isaac/build_scene.py   # 重建 scene_dual.usd + 双视角验证渲�
 
 ## 路线
 
-场景 → gym 封装（reset 随机化/step/成功判定）→ 遥操作采数据（LeRobot）→ openpi 训练 π0.5 → 真机部署。当前处于「场景完成、gym 封装待启动」。
+场景 ✅ → gym 封装 ✅ → **SG100 挂进 env（当前）** → wrist 相机观测 → 键盘遥操作 → LeRobot 录制 → openpi 训练 π0.5 → 真机部署。
+
+### 已知边界（2026-11-17）
+
+- Isaac 6.2 用 Newton 求解器：关节需 `NewtonJointAPI`、link 需 `NewtonMassAPI`（apiSchemas）；普通 UsdPhysics 极大坐标关节（不在 articulation 内）会被 `sim.stop()/play()` 与任何物理重置**静默丢弃**——SG100 必须烘焙进臂 USD 成为 articulation 一部分
+- 引用 USD 内部 prim 的普通 USD 位姿读取是静态快照（文件值），动没动要以 `state:angular:physics:position`（关节角）或 tensor API 读物理态
+- 宿主驱动 570.124（AutoDL 新实例）下 RTX 渲染器初始化失败（老实例 595.71 正常）；env 已做物理-only 降级，渲染采数据需换 595+ 驱动主机
+- 手指驱动尚未打通：烘焙链路、关节帧、限位、驱动属性均已验证正确，最后一步 apiSchemas 全量写入修复待冒烟确认

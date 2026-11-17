@@ -7,10 +7,14 @@
     obs, rew, done, info = env.step(action_7d)
 
 动作: [dx,dy,dz, droll,dpitch,dyaw, gripper] 末端位姿增量(米/弧度) + 夹爪开合[0,1]
-观测: dict(head=224x224x3, wrist=224x224x3, qpos=8, flange=7)
+观测: dict(head=224x224x3, wrist=224x224x3, qpos=7, flange=6)
+qpos = 6 臂关节角 + 1 夹爪指令（0 张开 / 1 捏合）
+SG100 手爪挂在法兰 link 下：掌基固定（法兰刚体的一部分），11 个指节为独立
+articulation 刚体 + 12 个 RevoluteJoint（URDF 真实限位 + 角度驱动）。
 """
 import json
 import sys
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 import numpy as np
@@ -20,7 +24,25 @@ sys.path.insert(0, str(ROOT / 'scripts'))
 
 CFG = json.loads((ROOT / 'config/scene_dual.json').read_text())
 URDF_DIR = ROOT / 'assets/local/piperx/src/piper_mjlab/assets/agilex_piper_x'
-ARM_USD = next((ROOT / 'isaac/assets/piperx_right.usd').rglob('*.usda'))
+
+
+def _arm_usd(side):
+    """臂 USD（SG100 已分别烘焙进 right/left 两版，见 isaac/bake_hand_usd.py）"""
+    p = ROOT / f'isaac/assets/piperx_{side}.usd/piper_x/piper_x.usda'
+    if not p.exists():
+        p = ROOT / 'isaac/assets/piperx_right.usd/piper_x/piper_x.usda'
+    return p
+
+
+# 夹爪闭合映射（g=0 全张开全零 -> g=1 捏合）：
+# 拇指工作点取自 AVP-SG100 sg100_joint_semantics.yaml 的 FK 审计值
+# （INDEX_PINCH: 对掌 79°=1.379rad，外展捏取目标 -30°=-0.524rad），
+# 其余手指按语义表方向（j2=掌指弯曲主导，j3=远端(PIP+DIP)/2 半卷）
+GRIP_CLOSE = {'thumb_j1': 1.379, 'thumb_j2': -0.524, 'thumb_j3': 0.30,
+              'index_j1': -0.55, 'index_j2': 1.80, 'index_j3': 0.60,
+              'middle_j1': 1.00, 'middle_j2': 0.50,
+              'little_j1': 0.60, 'little_j2': 1.50, 'little_j3': 0.50}
+HAND_JOINTS = list(GRIP_CLOSE)
 
 
 class PiperVLAEnv:
@@ -29,18 +51,22 @@ class PiperVLAEnv:
     JNAMES = [f'joint{i}' for i in range(1, 7)]
 
     def __init__(self, render_res=(224, 224)):
-        self._boot_sim()
-        self._build_scene()
-        self._setup_cameras(render_res)
-        self._ik_state = {s: np.zeros(6) for s in ('right', 'left')}
-        from geometry import hand_fk
-        self._hand_fk = hand_fk
         import xml.etree.ElementTree as ET
         root = ET.parse(URDF_DIR / "piper_x.urdf").getroot()
         self.jlim = {j.get("name"): (float(j.find("limit").get("lower")),
                                      float(j.find("limit").get("upper")))
                      for j in root.findall("joint") if j.find("limit") is not None and j.get("name") in self.JNAMES}
         print("关节限位:", {k: tuple(round(v, 2) for v in lim) for k, lim in self.jlim.items()})
+        self._boot_sim()
+        self._build_scene()
+        # SimulationContext 必须在场景建完后再建：先建 context 再 new_stage 会导致
+        # 后加的极大坐标关节/运动学刚体不被解析（实测静默失效，2026-11-17）
+        from isaacsim.core.api import SimulationContext
+        self.sim = SimulationContext(stage_units_in_meters=1.0, physics_dt=1.0 / 240)
+        self._setup_cameras(render_res)
+        self._ik_state = {s: np.zeros(6) for s in ('right', 'left')}
+        from geometry import hand_fk
+        self._hand_fk = hand_fk
 
     # ---------- 引导 ----------
     def _boot_sim(self):
@@ -55,8 +81,7 @@ class PiperVLAEnv:
         self.trimesh = trimesh; self.Rotation = Rotation
         self.ctx = omni.usd.get_context()
         from isaacsim.core.api import SimulationContext
-        self.sim = SimulationContext(stage_units_in_meters=1.0, physics_dt=1.0 / 240)
-        self._simctx_mod = SimulationContext
+        self._simctx_mod = SimulationContext  # noqa: F841（历史引用）
 
     # ---------- 场景 ----------
     def _build_scene(self):
@@ -70,8 +95,11 @@ class PiperVLAEnv:
         self._add_ground()
         self._add_table()
         self._arms = {}
+        self._hand_joints = {}  # side -> {joint_name: joint_prim}
         for side in ('right', 'left'):
             self._arms[side] = self._add_arm(side)
+            self._neutralize_gripper(side)
+            self._setup_hand(side)
         self._add_carrot()
         self._add_tray()
         self._add_lights()
@@ -123,7 +151,7 @@ class PiperVLAEnv:
     def _add_arm(self, side):
         a = CFG['arms'][side]
         prim = self.stage.DefinePrim(f'/World/Arm_{side}', 'Xform')
-        prim.GetReferences().AddReference(str(ARM_USD))
+        prim.GetReferences().AddReference(str(_arm_usd(side)))
         prim.GetVariantSets().GetVariantSet('Physics').SetVariantSelection('physx')
         x = self.UsdGeom.Xformable(prim); x.ClearXformOpOrder()
         x.AddTranslateOp().Set(self.Gf.Vec3d(*a['base_xyz_m']))
@@ -168,6 +196,60 @@ class PiperVLAEnv:
         self.tray_center_local = ctr
         self.tray_size = b['size_m']
 
+    # ---------- SG100 手爪 ----------
+    def _find_by_name(self, root_prim, name):
+        for p in self.Usd.PrimRange(root_prim):
+            if p.GetName() == name:
+                return p
+        return None
+
+    def _neutralize_gripper(self, side):
+        """PiperX URDF 自带夹爪与 SG100 冲突：隐藏 + 关碰撞（关节保留不驱动）"""
+        arm = self._arms[side]['prim']
+        n_hit = 0
+        for p in self.Usd.PrimRange(arm):
+            if 'gripper' not in p.GetName().lower():
+                continue
+            if p.IsA(self.UsdGeom.Imageable):
+                self.UsdGeom.Imageable(p).MakeInvisible()
+            if p.HasAPI(self.UsdPhysics.CollisionAPI):
+                p.CreateAttribute('physics:collisionEnabled', self.Sdf.ValueTypeNames.Bool).Set(False)
+            n_hit += 1
+        print(f'{side} 臂: 屏蔽 PiperX 自带夹爪 prim {n_hit} 个')
+
+    def _setup_hand(self, side):
+        """SG100 已烘焙进臂 USD（bake_hand_usd.py）：这里只建关节 overs（驱动写入口，
+        与 joint1-6 同款）+ 探测指尖 prim（测量用）"""
+        arm = self._arms[side]
+        self._hand_joints[side] = {}
+        for jname in HAND_JOINTS:
+            jp = self.stage.DefinePrim(f"{arm['prim'].GetPath()}/Physics/{jname}")
+            for attr, v in (('drive:angular:physics:targetPosition', 0.0),
+                            ('drive:angular:physics:stiffness', 60.0),
+                            ('drive:angular:physics:damping', 6.0)):
+                a = jp.GetAttribute(attr)
+                if a is None or not a.IsValid():
+                    a = jp.CreateAttribute(attr, self.Sdf.ValueTypeNames.Float)
+                a.Set(v)
+            self._hand_joints[side][jname] = jp
+        self._hand_prims = getattr(self, '_hand_prims', {})
+        self._hand_prims[side] = {}
+        for name in ('thumb_link3', 'index_link3', 'middle_link2', 'little_link3', 'SG100'):
+            prim = self._find_by_name(arm['prim'], name)
+            if prim is not None:
+                self._hand_prims[side][name] = prim
+        assert 'SG100' in self._hand_prims[side], f'{side} 臂 USD 无 SG100（需先跑 bake_hand_usd.py）'
+        print(f'{side} SG100(烘焙版): {len(self._hand_joints[side])} 驱动关节 + '
+              f'{len(self._hand_prims[side])} 指尖 prim')
+
+    def _set_gripper(self, side, g):
+        """g∈[0,1] 张开->捏合；线性插值到 GRIP_CLOSE 闭合姿态"""
+        g = float(np.clip(g, 0.0, 1.0))
+        for name, jp in self._hand_joints.get(side, {}).items():
+            a = jp.GetAttribute('drive:angular:physics:targetPosition')
+            a.Set(float(g * GRIP_CLOSE[name]))
+        return g
+
     def _add_lights(self):
         UsdLux = __import__('pxr').UsdLux
         UsdLux.DomeLight.Define(self.stage, '/World/Dome').CreateIntensityAttr(350)
@@ -196,10 +278,18 @@ class PiperVLAEnv:
         self.res = res
 
     def _render(self):
+        if getattr(self, '_render_dead', False):
+            return np.zeros((self.res[1], self.res[0], 3), dtype=np.uint8)
         for _ in range(3):
             self.rep.orchestrator.step(rt_subframes=16)
             self.app.update()
-        return np.array(self.ann_head.get_data())[..., :3]
+        data = np.ascontiguousarray(np.array(self.ann_head.get_data())[..., :3])
+        if data.size == 0 or not np.isfinite(data.astype(np.float32)).any():
+            # 渲染器不可用（如宿主驱动过旧）——降级为物理-only，避免拖垮 step
+            print('[env] 渲染器不可用，本会话降级为物理-only（obs.head=全零）')
+            self._render_dead = True
+            return np.zeros((self.res[1], self.res[0], 3), dtype=np.uint8)
+        return data
 
     # ---------- 工具 ----------
     def _set_xform(self, prim, pos, rpy=None):
@@ -213,8 +303,14 @@ class PiperVLAEnv:
             x.AddOrientOp(precision=P).Set(Gf.Quatf(float(q[3]), Gf.Vec3f(*map(float, q[:3]))))
 
     def _wpos(self, prim):
+        return self._wpos_mat(prim)[:3, 3]
+
+    def _wpos_mat(self, prim):
+        """局部->世界 4x4（列向量约定：T @ [x,1]，平移在 [:3,3]）。
+        注意 Gf 是行主序，需转置成列约定。"""
         m = self.UsdGeom.Xformable(prim).ComputeLocalToWorldTransform(self.Usd.TimeCode.Default())
-        return np.array([m[3][0], m[3][1], m[3][2]])
+        arr = np.array([[float(m[i][j]) for j in range(4)] for i in range(4)])
+        return arr.T.copy()
 
     def _fk_flange(self, side, q):
         from geometry import transform
@@ -246,6 +342,8 @@ class PiperVLAEnv:
         self.sim.play()
         for side in ('right', 'left'):
             self._set_drive(side, np.zeros(6))
+            self._set_gripper(side, 0.0)
+        self._grip = 0.0
         self._ik_state = {s: np.zeros(6) for s in ('right', 'left')}
         # 胡萝卜位姿
         c = CFG['carrot']['center_xy_m']
@@ -286,15 +384,17 @@ class PiperVLAEnv:
         sol = least_squares(residual, q0, bounds=(lo, hi), max_nfev=40)
         self._ik_state['right'] = sol.x
         self._set_drive('right', sol.x)
+        self._grip = self._set_gripper('right', grip)
         for _ in range(self.PHYS_STEPS_PER_ACTION):
             self.sim.step()
         obs = self.get_obs()
-        return obs, 0.0, self.success(), {'flange': self._fk_flange('right', sol.x)[:3, 3].tolist()}
+        return obs, 0.0, self.success(), {'flange': self._fk_flange('right', sol.x)[:3, 3].tolist(),
+                                          'grip': self._grip}
 
     def get_obs(self):
         rgb = self._render()
         q = self._ik_state['right']
-        return {'head': rgb, 'qpos': q.astype(np.float32),
+        return {'head': rgb, 'qpos': np.concatenate([q, [getattr(self, '_grip', 0.0)]]).astype(np.float32),
                 'flange': self._fk_flange('right', q)[:3, 3].astype(np.float32)}
 
     def carrot_pos(self):
