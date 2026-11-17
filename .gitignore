@@ -15,3 +15,5 @@ previews/*.json
 isaac/assets/
 !previews/isaac_head_view.png
 !previews/isaac_wrist_view.png
+!previews/isaac_full_scene_v2.png
+!previews/isaac_teacher_view.png
