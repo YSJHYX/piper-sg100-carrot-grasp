@@ -113,16 +113,16 @@ def bake(side, dst):
 
     def add_finger(name):
         info = bodies[name]
-        T = np.eye(4)
-        T[:3, 3] = info['pos']
-        T[:3, :3] = Rotation.from_quat(np.roll(info['quat'], -1)).as_matrix()
-        T = local[info['parent']] @ T
+        T_rel = np.eye(4)          # 相对父 link 的局部变换（写进 xform 用这个）
+        T_rel[:3, 3] = info['pos']
+        T_rel[:3, :3] = Rotation.from_quat(np.roll(info['quat'], -1)).as_matrix()
+        T = local[info['parent']] @ T_rel   # 法兰系累积（关节数学用，不写 xform）
         parent_prim = palm if info['parent'] == 'base_link' else prims[info['parent']]
         link = stage.DefinePrim(f'{parent_prim.GetPath()}/{name}', 'Xform')
         x = UsdGeom.Xformable(link)
         x.ClearXformOpOrder()
-        x.AddTranslateOp().Set(Gf.Vec3d(*map(float, T[:3, 3])))
-        x.AddOrientOp().Set(quatf(T[:3, :3]))
+        x.AddTranslateOp().Set(Gf.Vec3d(*map(float, T_rel[:3, 3])))
+        x.AddOrientOp().Set(quatf(T_rel[:3, :3]))
         UsdPhysics.RigidBodyAPI.Apply(link)
         UsdPhysics.MassAPI.Apply(link)
         add_api(link, 'NewtonMassAPI')  # 全量：RigidBody+Mass 由 Apply 先写入

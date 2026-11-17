@@ -28,17 +28,18 @@ def save_img(arr, path):
         print('跳过渲染图（渲染不可用）:', path)
 
 def joint_pos(jname):
-    jp = env._hand_joints['right'][jname]
-    a = jp.GetAttribute('state:angular:physics:position')
-    return a.Get() if a and a.IsValid() else None
+    return float(env._dof_read('right', [jname])[0])
 
 print('=== B. 夹爪驱动跟踪 ===')
 d0 = np.linalg.norm(tip('thumb_link3') - tip('index_link3'))
+j0 = env._dof_read('right', ['thumb_j1', 'index_j2'])
 env._set_gripper('right', 1.0)
 for _ in range(30):
     env.sim.step()
 d1 = np.linalg.norm(tip('thumb_link3') - tip('index_link3'))
-print(f'捏距: 张开 {d0*1000:.1f}mm -> 捏合 {d1*1000:.1f}mm（预期缩小 >20mm）')
+j1 = env._dof_read('right', ['thumb_j1', 'index_j2'])
+print(f'捏距: 张开 {d0*1000:.1f}mm -> 捏合 {d1*1000:.1f}mm')
+print(f'关节角(DOF真实): thumb_j1 {j0[0]:.3f}->{j1[0]:.3f} (目标1.379)  index_j2 {j0[1]:.3f}->{j1[1]:.3f} (目标1.80)')
 a1 = joint_pos('thumb_j1'); a2 = joint_pos('index_j2')
 print('关节角(物理态) thumb_j1:', None if a1 is None else round(a1,3), '(目标1.379)  index_j2:', None if a2 is None else round(a2,3), '(目标1.80)')
 save_img(env.get_obs()['head'], '/root/autodl-tmp/hand_smoke_close.png')
@@ -49,13 +50,14 @@ d2 = np.linalg.norm(tip('thumb_link3') - tip('index_link3'))
 print(f'重新张开: {d2*1000:.1f}mm（应回到 ~{d0*1000:.0f}）')
 
 print('=== C. 臂动作回归（+X 5cm）===')
-hb0 = env._wpos(env._hand_prims['right']['SG100']).copy()
+qa0 = env._dof_read('right', env.JNAMES).copy()
 f0 = env.get_obs()['flange']
 obs, rew, done, info = env.step(np.array([0.05, 0, 0, 0, 0, 0, 0.0]))
 err = np.linalg.norm(env.get_obs()['flange'] - f0 - [0.05, 0, 0])
-hb1 = env._wpos(env._hand_prims['right']['SG100'])
-print(f'法兰位移误差 {err*1000:.1f}mm（<10mm 过）  info={info}')
-print(f'掌基跟随: dx={hb1[0]-hb0[0]*1:.4f}m (期望≈+0.05)  掌基位移 {np.linalg.norm(hb1-hb0)*1000:.1f}mm')
+qa1 = env._dof_read('right', env.JNAMES)
+print(f'法兰位移误差 {err*1000:.1f}mm  info={info}')
+print(f'真实臂关节角变化: {qa1 - qa0}  (应有非零变化)')
+print(f'真实关节角: {qa1.round(3)}')
 
 print('=== D. 抓取尝试 ===')
 env.reset()

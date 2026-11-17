@@ -47,7 +47,7 @@ HAND_JOINTS = list(GRIP_CLOSE)
 
 class PiperVLAEnv:
     CTRL_HZ = 25.0
-    PHYS_STEPS_PER_ACTION = 4  # 240Hz 物理 / 25Hz 控制... 4x1/60≈15Hz，先用4步
+    PHYS_STEPS_PER_ACTION = 10  # 240Hz 物理 / 25Hz 控制
     JNAMES = [f'joint{i}' for i in range(1, 7)]
 
     def __init__(self, render_res=(224, 224)):
@@ -242,7 +242,7 @@ class PiperVLAEnv:
         print(f'{side} SG100(烘焙版): {len(self._hand_joints[side])} 驱动关节 + '
               f'{len(self._hand_prims[side])} 指尖 prim')
 
-    def _set_gripper(self, side, g):
+    def _set_gripper_OLD_USDATTR(self, side, g):
         """g∈[0,1] 张开->捏合；线性插值到 GRIP_CLOSE 闭合姿态"""
         g = float(np.clip(g, 0.0, 1.0))
         for name, jp in self._hand_joints.get(side, {}).items():
@@ -276,6 +276,21 @@ class PiperVLAEnv:
         self.rp_head = rep.create.render_product('/World/Cam_head', res)
         self.ann_head = rep.AnnotatorRegistry.get_annotator('rgb'); self.ann_head.attach(self.rp_head)
         self.res = res
+        # 渲染健康检查（坏渲染器上 orchestrator 失败会污染物理 tensor 上下文，
+        # 之后所有 tensor 控制失效——坏机器必须完全跳过渲染。此刻在物理解析前，
+        # 污染会被 reset 的 stop/play 清除）
+        self._render_dead = False
+        try:
+            for _ in range(3):
+                rep.orchestrator.step(rt_subframes=16)
+                self.app.update()
+            d = np.array(self.ann_head.get_data())[..., :3]
+            if d.size == 0 or not np.isfinite(d.astype(np.float32)).any():
+                raise RuntimeError('empty frame')
+        except Exception:
+            self._render_dead = True
+        if self._render_dead:
+            print('[env] 渲染器不可用（本会话物理-only，obs.head=全零；换 595+ 驱动主机可恢复渲染）')
 
     def _render(self):
         if getattr(self, '_render_dead', False):
@@ -285,8 +300,7 @@ class PiperVLAEnv:
             self.app.update()
         data = np.ascontiguousarray(np.array(self.ann_head.get_data())[..., :3])
         if data.size == 0 or not np.isfinite(data.astype(np.float32)).any():
-            # 渲染器不可用（如宿主驱动过旧）——降级为物理-only，避免拖垮 step
-            print('[env] 渲染器不可用，本会话降级为物理-only（obs.head=全零）')
+            print('[env] 渲染器运行中失效，降级为物理-only')
             self._render_dead = True
             return np.zeros((self.res[1], self.res[0], 3), dtype=np.uint8)
         return data
@@ -322,30 +336,59 @@ class PiperVLAEnv:
         base = transform(self._arms[side]['base'], self._arms[side]['rpy'])
         return piperx_fk(URDF_DIR, j, base)[0]['flange_link']
 
+    # ---------- tensor 控制（Isaac 6.2 正统路径：USD 属性直写在 Newton 下不生效）----------
+    def _init_views(self):
+        from isaacsim.core.experimental.prims import Articulation, RigidPrim
+        self._art = {s: Articulation(f'/World/Arm_{s}') for s in ('right', 'left')}
+        self._dof_idx = {s: {n: i for i, n in enumerate(self._art[s].dof_names)}
+                         for s in ('right', 'left')}
+        for s in ('right', 'left'):
+            art = self._art[s]
+            # 增益走 tensor API（USD 属性直写在 Newton 运行时不生效，默认 0）
+            n = art.num_dofs
+            k = np.zeros(n, dtype=np.float32)
+            d = np.zeros(n, dtype=np.float32)
+            for name, i in self._dof_idx[s].items():
+                if name in self.JNAMES:
+                    k[i], d[i] = 4000.0, 400.0
+                elif name in GRIP_CLOSE:
+                    k[i], d[i] = 60.0, 6.0
+            art.set_dof_gains(k, d)
+        self._rb = {'carrot': RigidPrim(str(self.carrot_prim.GetPath())),
+                    'tray': RigidPrim(str(self.tray_prim.GetPath()))}
+
+    def _targets(self, side, q_arm=None, grip=None):
+        """写 DOF 位置目标（未提及的 DOF 保持当前目标）"""
+        art = self._art[side]
+        tgt = np.asarray(art.get_dof_position_targets()[0], dtype=np.float32).copy()
+        idx = self._dof_idx[side]
+        if q_arm is not None:
+            for name, v in zip(self.JNAMES, q_arm):
+                tgt[idx[name]] = v
+        if grip is not None:
+            for name, v in GRIP_CLOSE.items():
+                if name in idx:
+                    tgt[idx[name]] = float(grip) * v
+        art.set_dof_position_targets(tgt[None])
+
+    def _dof_read(self, side, names):
+        p = np.asarray(self._art[side].get_dof_positions()[0], dtype=np.float32)
+        idx = self._dof_idx[side]
+        return np.array([p[idx[n]] if n in idx else 0.0 for n in names], dtype=np.float32)
+
     def _set_drive(self, side, q):
-        for name, val in zip(self.JNAMES, q):
-            jp = self._arms[side]['joints'][name]
-            a = jp.GetAttribute('drive:angular:physics:targetPosition')
-            if a is None or not a.IsValid():
-                a = jp.CreateAttribute('drive:angular:physics:targetPosition', self.Sdf.ValueTypeNames.Float)
-            a.Set(float(val))
-            for attr, v in (('drive:angular:physics:stiffness', 4000.0), ('drive:angular:physics:damping', 400.0)):
-                pa = jp.GetAttribute(attr)
-                if pa is None or not pa.IsValid():
-                    pa = jp.CreateAttribute(attr, self.Sdf.ValueTypeNames.Float)
-                pa.Set(v)
+        self._targets(side, q_arm=q)
+
+    def _set_gripper(self, side, g):
+        g = float(np.clip(g, 0.0, 1.0))
+        self._targets(side, grip=g)
+        return g
 
     # ---------- API ----------
     def reset(self, randomize=False, seed=None):
         rng = np.random.default_rng(seed)
         self.sim.stop()
-        self.sim.play()
-        for side in ('right', 'left'):
-            self._set_drive(side, np.zeros(6))
-            self._set_gripper(side, 0.0)
-        self._grip = 0.0
-        self._ik_state = {s: np.zeros(6) for s in ('right', 'left')}
-        # 胡萝卜位姿
+        # 胡萝卜/托盘位姿（stop 状态下直写，play 时重新解析读取）
         c = CFG['carrot']['center_xy_m']
         if randomize:
             cx = c[0] + rng.uniform(-0.05, 0.05)
@@ -355,11 +398,20 @@ class PiperVLAEnv:
             cx, cy, yaw = c[0], c[1], CFG['carrot'].get('yaw_rad', 1.5708)
         z = CFG['table']['top_z_m'] + 0.03
         self._set_xform(self.carrot_prim, [cx, cy, z], [np.pi / 2, 0, yaw - np.pi / 2])
-        # 托盘
         b = CFG['box']['center_xy_m']
         tx = b[0] + (rng.uniform(-0.02, 0.02) if randomize else 0)
         ty = b[1] + (rng.uniform(-0.02, 0.02) if randomize else 0)
         self._set_xform(self.tray_prim, [tx, ty, CFG['table']['top_z_m'] + 0.05], [0, 0, 0])
+        self.sim.play()
+        self._init_views()   # tensor 视图（stop/play 后重建）
+        for side in ('right', 'left'):
+            art = self._art[side]
+            n = art.num_dofs
+            art.set_dof_positions(np.zeros((1, n), dtype=np.float32))
+            art.set_dof_velocities(np.zeros((1, n), dtype=np.float32))
+            self._targets(side, q_arm=np.zeros(6), grip=0.0)
+        self._grip = 0.0
+        self._ik_state = {s: np.zeros(6) for s in ('right', 'left')}
         for _ in range(60):
             self.sim.step()
         return self.get_obs()
@@ -383,18 +435,20 @@ class PiperVLAEnv:
         lo = [self.jlim[k][0] for k in self.JNAMES]; hi = [self.jlim[k][1] for k in self.JNAMES]
         sol = least_squares(residual, q0, bounds=(lo, hi), max_nfev=40)
         self._ik_state['right'] = sol.x
-        self._set_drive('right', sol.x)
-        self._grip = self._set_gripper('right', grip)
+        self._targets('right', q_arm=sol.x, grip=grip)
+        self._grip = float(np.clip(grip, 0.0, 1.0))
         for _ in range(self.PHYS_STEPS_PER_ACTION):
             self.sim.step()
         obs = self.get_obs()
-        return obs, 0.0, self.success(), {'flange': self._fk_flange('right', sol.x)[:3, 3].tolist(),
-                                          'grip': self._grip}
+        info = {'flange': self._fk_flange('right', sol.x)[:3, 3].tolist(), 'grip': self._grip}
+        return obs, 0.0, self.success(), info
 
     def get_obs(self):
+        """qpos=真实物理 DOF（6 臂关节 + 夹爪指令），flange=真实关节角的 FK"""
         rgb = self._render()
-        q = self._ik_state['right']
-        return {'head': rgb, 'qpos': np.concatenate([q, [getattr(self, '_grip', 0.0)]]).astype(np.float32),
+        q = self._dof_read('right', self.JNAMES)
+        return {'head': rgb,
+                'qpos': np.concatenate([q, [getattr(self, '_grip', 0.0)]]).astype(np.float32),
                 'flange': self._fk_flange('right', q)[:3, 3].astype(np.float32)}
 
     def carrot_pos(self):
