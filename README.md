@@ -12,7 +12,7 @@
 |---|---|
 | 双臂 PiperX | ✅ 关节全零初始位（URDF 零位），真实 STL + FK 直写位姿 |
 | gym 环境 | ✅ `PiperVLAEnv`（isaac/env.py）：reset 带种子随机化、step=末端位姿增量+夹爪、URDF 限位 IK、成功判定；冒烟全绿（`6b62eb4`） |
-| SG100 挂进 env | 🔨 进行中：已定架构「烘焙进臂 USD」（`bake_hand_usd.py`），掌基并入法兰 + 指节 articulation link；捏取姿态采用 AVP-SG100 语义表 FK 审计值（拇指对掌 79°/外展 -30°）；**手指驱动尚未打通**（见已知边界） |
+| SG100 挂进 env | ✅ 视觉层：臂 STL + 手 photo OBJ 烘焙显示、关节帧修复（活体 <1mm 对齐 FK）、右手夹爪化姿态演示（J1/J9 冻结两爪开合，运动学驱动）；**动力学抓取未通**（Newton 驱动在渲染环境步进受限，见 probes/FINDINGS 2026-11-18 下午） |
 | 双 SG100 手爪 | ✅ 右手修正版（底座平面切割）+ 左手 sg100_left.xml，全零张手位；转接件 Rz(180°) 安装 → **手指朝前、掌心向下**（臂保持零位） |
 | 转接法兰 | ✅ 40mm 短柱（紫色临时几何体，未做厂商校核） |
 | 胡萝卜 | ✅ Sketchfab CC-BY「Realistic Carrot」(Ati/azripxd)，30k 顶点，纯橙渲染 + 顶端 20% 染绿缨 |
@@ -21,6 +21,7 @@
 | 三机位相机 | ✅ head 老师视角 + 双腕相机（法兰系局部外参，光学约定转换） |
 | CPU 回归 | ✅ dual_preview.py 全部断言（可见率/几何/镜像一致性） |
 | Isaac 渲染 | ✅ 4090 GPU 验证（SCENE_OK，双视角 + 特写） |
+| 实时观看 | ✅ HTTP/JPEG 流（isaac/stream_view.py，容器 127.0.0.1:8093 + SSH 隧道，~3.5fps@960x540） |
 
 ## 世界坐标系与布局
 
@@ -91,11 +92,11 @@ $ENV_PYTHON /tmp/test_env_hand.py      # 冒烟（渲染不可用时自动物理
 
 ## 路线
 
-场景 ✅ → gym 封装 ✅ → **SG100 挂进 env（当前）** → wrist 相机观测 → 键盘遥操作 → LeRobot 录制 → openpi 训练 π0.5 → 真机部署。
+场景 ✅ → gym 封装 ✅ → SG100 挂进 env ✅（视觉/夹爪演示） → **Newton 驱动步进修复 + 动力学抓取（当前）** → wrist 相机观测 → 键盘遥操作 → LeRobot 录制 → openpi 训练 π0.5 → 真机部署。
 
 ### 已知边界（2026-11-17）
 
 - Isaac 6.2 用 Newton 求解器：关节需 `NewtonJointAPI`、link 需 `NewtonMassAPI`（apiSchemas）；普通 UsdPhysics 极大坐标关节（不在 articulation 内）会被 `sim.stop()/play()` 与任何物理重置**静默丢弃**——SG100 必须烘焙进臂 USD 成为 articulation 一部分
 - 引用 USD 内部 prim 的普通 USD 位姿读取是静态快照（文件值），动没动要以 `state:angular:physics:position`（关节角）或 tensor API 读物理态
 - 宿主驱动 570.124（AutoDL 新实例）下 RTX 渲染器初始化失败（老实例 595.71 正常）；env 已做物理-only 降级，渲染采数据需换 595+ 驱动主机
-- 手指驱动尚未打通：烘焙链路、关节帧、限位、驱动属性均已验证正确，最后一步 apiSchemas 全量写入修复待冒烟确认
+- 手指动力学驱动未通：烘焙链路/关节帧/限位/驱动属性均已验证，渲染环境下 Newton 驱动力步进受限（见 probes/FINDINGS），演示层用运动学位姿直写

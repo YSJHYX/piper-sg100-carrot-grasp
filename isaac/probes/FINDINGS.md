@@ -59,3 +59,44 @@
   基座抬高的对照实验，别在 contact API 上耗时间
 - `isaacsim.core.experimental.prims`（prims, 不是 prisms）；RigidPrim 导入必须在
   `PiperVLAEnv(render=False)` 构造之后（SimulationApp 先启动）
+
+
+## 手爪夹爪化调试记录（2026-11-18 下午）
+
+### 1. 关节帧 bug（手指整体 X 镜像 + 翻转 180°）
+
+活体探针（probe_hand_axes.py）对比 CPU 参考管线（hand_fk）：法兰/掌基对齐
+0.3mm，但 thumb_link3 偏 172mm、旋转 180°。根因：bake_hand_usd 写关节帧时
+base_link 父关节 body0=法兰却按掌基系（Rz180+垫高）算 localPos/Rot0，链上
+关节又丢父级 body 旋转。fix_hand_joints.py 重算 11×2 关节帧后活体对齐
+<1mm / 0.1°。**教训：body0 挂谁就用谁的系；链式累积必须含旋转。**
+
+### 2. 视觉层补全
+
+- bake_arm_visuals.py：URDF importer 产物 0 个视觉网格（静默丢失），按
+  URDF visual origin 烘 8 个 STL/臂进 physics.usda（随关节运动）
+- bake_hand_visuals.py：照片级手（teleop 仓 visuals/右手、sg100_photo_visuals/
+  左手，各 38 OBJ，质心符号验证左右手匹配）烘进各指节，粗碰撞壳隐藏、碰撞保留
+
+### 3. 屈指卡 ~7° 三层排查（probe_finger*.py）
+
+1. 自碰撞：粗碰撞壳互相顶死 → fix_hand_selfcoll.py 关闭（没解决）
+2. maxForce=3 → fix_maxforce.py 提到 1e4（没解决）
+3. **真因：渲染激活时，烘焙 Newton 关节的驱动力只在 orchestrator/update
+   调用时生效且速率受限 ~0.34°/次**。对照实验：render=False 环境 index_j2
+   1.5s 收敛 50°；同一 env 开渲染后纯 sim.step 完全不动、每次渲染调用 +0.34°。
+   臂的 URDF 关节不受影响（4000/400 tensor 增益正常工作）。
+
+### 4. 当前方案与下一步
+
+- 夹爪姿态演示用运动学 set_dof_positions 斜坡（视觉平滑、数值精确）
+- **真动力学抓取前必须解决驱动步进问题**（候选：Newton sim 节流配置、
+  渲染/物理解耦、或手爪改 PhysX 关节）
+- 另发现：手爪粗碰撞壳自碰撞曾把屈指顶死 7°，抓取时需按
+  "掌/柱对指关、指对物保留"精细化过滤，不能全关
+
+### 5. 符号约定（踩坑）
+
+右手 hand.xml 是物理真源：little_j1 [0, 3.14]（正=外摆）、middle_j1
+[0, 2.18]（正=屈指）。语义 yaml 的负号是左手/换算约定，pose 表按 xml 写。
+J1..J11 = joint_order 顺序 = thumb_j1..little_j3。
