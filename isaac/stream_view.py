@@ -97,7 +97,7 @@ STATE["phase"] = "idle"
 
 top = CFG["table"]["top_z_m"]
 cx, cy = CFG["carrot"]["center_xy_m"]
-HOVER_Z = top + 0.03 + 0.15          # 萝卜上方 15cm
+HOVER_Z = top + 0.03 + 0.25          # 萝卜上方 25cm（指尖 -180° 外旋需净空）
 
 obs = env.get_obs()
 f0 = np.asarray(obs["flange"], dtype=float)
@@ -106,7 +106,7 @@ OVER = np.array([cx, cy, f0[2] + 0.05])          # 平移到萝卜上方，同�
 HOVER = np.array([cx, cy, HOVER_Z])                               # 下降到悬停高度
 W("flange0:", f0.round(3).tolist(), "home:", HOME.round(3).tolist())
 
-MAXD = 0.020       # 每动作最大平移 20mm（直播节奏优先）
+MAXD = 0.012       # 每动作最大平移 12mm（0.02 会引发 IK 失稳/物理爆）
 TOL = 0.012
 
 def goto(obs, target):
@@ -149,12 +149,35 @@ while True:
         STATE["phase"] = "hover"
         W(f"HOVER reached: {STATE['flange']}")
         Image.fromarray(np.ascontiguousarray(obs["head"])).save("/root/autodl-tmp/stream_snap.png")
-        for g in list(np.linspace(0, 0.65, 10)) + [0.65] * 6 + list(np.linspace(0.65, 0, 10)):
-            a = np.zeros(7); a[6] = float(g)
-            obs, _, _, _ = env.step(a)
-            sim_t += env.PHYS_STEPS_PER_ACTION / 240.0
-            push(np.asarray(obs["head"]))
-            STATE["flange"] = [round(float(v), 3) for v in obs["flange"]]
+        # 悬停姿态：J1(thumb_j1)=90°(1.5708)，J9(little_j1)=180°外旋(-3.14，机械端点)
+        art_r = env._art["right"]
+        idx_r = env._dof_idx["right"]
+        i_t1, i_l1 = idx_r["thumb_j1"], idx_r["little_j1"]
+
+        def pose_targets(f):
+            tgt = np.asarray(art_r.get_dof_position_targets()[0], dtype=np.float32).copy()
+            tgt[i_t1] = f * 1.5708
+            tgt[i_l1] = -f * 3.14
+            art_r.set_dof_position_targets(tgt[None])
+
+        def hover_ticks(n):
+            global sim_t, obs
+            for _ in range(n):
+                for _ in range(env.PHYS_STEPS_PER_ACTION):
+                    env.sim.step()
+                sim_t += env.PHYS_STEPS_PER_ACTION / 240.0
+                obs = env.get_obs()
+                push(np.asarray(obs["head"]))
+                STATE["flange"] = [round(float(v), 3) for v in obs["flange"]]
+
+        for k in range(1, 21):        # 平滑趋近（慢斜坡防接触冲击）
+            pose_targets(k / 12.0)
+            hover_ticks(1)
+        STATE["phase"] = "pose-hold"
+        hover_ticks(8)                # 保持
+        for k in range(10, 0, -1):    # 收回前恢复零位
+            pose_targets(k / 6.0)
+            hover_ticks(1)
         W(f"=== cycle {cycle}: retract ===")
         for wp, name in ((OVER, "retract-up"), (HOME, "retract-home")):
             STATE["phase"] = name
