@@ -50,7 +50,7 @@ class PiperVLAEnv:
     PHYS_STEPS_PER_ACTION = 10  # 240Hz 物理 / 25Hz 控制
     JNAMES = [f'joint{i}' for i in range(1, 7)]
 
-    def __init__(self, render_res=(224, 224)):
+    def __init__(self, render_res=(224, 224), render=True):
         import xml.etree.ElementTree as ET
         root = ET.parse(URDF_DIR / "piper_x.urdf").getroot()
         self.jlim = {j.get("name"): (float(j.find("limit").get("lower")),
@@ -63,7 +63,10 @@ class PiperVLAEnv:
         # 后加的极大坐标关节/运动学刚体不被解析（实测静默失效，2026-11-17）
         from isaacsim.core.api import SimulationContext
         self.sim = SimulationContext(stage_units_in_meters=1.0, physics_dt=1.0 / 240)
-        self._setup_cameras(render_res)
+        self.res = render_res
+        self._render_dead = not render   # render=False：完全不创建渲染器（防 CPU 自旋）
+        if render:
+            self._setup_cameras(render_res)
         self._ik_state = {s: np.zeros(6) for s in ('right', 'left')}
         from geometry import hand_fk
         self._hand_fk = hand_fk
@@ -275,7 +278,6 @@ class PiperVLAEnv:
         self.rep = rep
         self.rp_head = rep.create.render_product('/World/Cam_head', res)
         self.ann_head = rep.AnnotatorRegistry.get_annotator('rgb'); self.ann_head.attach(self.rp_head)
-        self.res = res
         # 渲染健康检查（坏渲染器上 orchestrator 失败会污染物理 tensor 上下文，
         # 之后所有 tensor 控制失效——坏机器必须完全跳过渲染。此刻在物理解析前，
         # 污染会被 reset 的 stop/play 清除）
@@ -328,13 +330,13 @@ class PiperVLAEnv:
 
     def _fk_flange(self, side, q):
         from geometry import transform
-        from geometry_dual import piperx_fk
+        from geometry_dual import piperx_fk_poses as piperx_fk  # 纯位姿FK(缓存), 原版每次重载STL
         q = np.array([float(np.clip(v, *self.jlim[k])) for k, v in zip(self.JNAMES, q)])
         j = {k: 0.0 for k in self.JNAMES}
         j.update(dict(zip(self.JNAMES, q)))
         j.update({'gripper_joint1': 0.0, 'gripper_joint2': 0.0})
         base = transform(self._arms[side]['base'], self._arms[side]['rpy'])
-        return piperx_fk(URDF_DIR, j, base)[0]['flange_link']
+        return piperx_fk(URDF_DIR, j, base)['flange_link']
 
     # ---------- tensor 控制（Isaac 6.2 正统路径：USD 属性直写在 Newton 下不生效）----------
     def _init_views(self):
@@ -348,12 +350,9 @@ class PiperVLAEnv:
             n = art.num_dofs
             k = np.zeros(n, dtype=np.float32)
             d = np.zeros(n, dtype=np.float32)
-            for name, i in self._dof_idx[s].items():
-                if name in self.JNAMES:
-                    k[i], d[i] = 4000.0, 400.0
-                elif name in GRIP_CLOSE:
-                    k[i], d[i] = 60.0, 6.0
-            art.set_dof_gains(k, d)
+            k[:] = 4000.0
+            d[:] = 400.0
+            art.set_dof_gains(k, d)   # force 模式 + 4000/400 有效（800 以下/position 模式目标失效）
         self._rb = {'carrot': RigidPrim(str(self.carrot_prim.GetPath())),
                     'tray': RigidPrim(str(self.tray_prim.GetPath()))}
 
@@ -370,6 +369,24 @@ class PiperVLAEnv:
                 if name in idx:
                     tgt[idx[name]] = float(grip) * v
         art.set_dof_position_targets(tgt[None])
+
+    def hold_until(self, side, q_des, grip=None, tol=0.04, max_steps=400):
+        """积分式保持：commanded += 实测误差，消除 force 驱动的稳态重力垂(约0.2rad)"""
+        q_des = np.asarray(q_des, dtype=float)
+        q_cmd = self._dof_read(side, self.JNAMES).astype(float)
+        for _ in range(max_steps):
+            q_act = self._dof_read(side, self.JNAMES)
+            err = q_des - q_act
+            q_cmd = np.clip(q_cmd + 0.6 * err, -np.inf, np.inf)
+            for name, v in zip(self.JNAMES, q_cmd):
+                lo, hi = self.jlim[name]
+                pass  # q_cmd 可能超限，交由求解器限位
+            self._targets(side, q_arm=q_cmd, grip=grip)
+            for _ in range(5):
+                self.sim.step()
+            if np.abs(self._dof_read(side, self.JNAMES) - q_des).max() < tol:
+                break
+        return self._dof_read(side, self.JNAMES)
 
     def _dof_read(self, side, names):
         p = np.asarray(self._art[side].get_dof_positions()[0], dtype=np.float32)

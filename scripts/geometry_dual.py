@@ -27,6 +27,43 @@ def mirror_meshes(visuals: list) -> list:
     return [(name, mirror_mesh(mesh)) for name, mesh in visuals]
 
 
+_CHAIN_CACHE = {}
+
+
+def _chain(package):
+    """解析一次 URDF 关节链并缓存（piperx_fk 每次重解析+加载网格，IK 循环下慢 100 倍）"""
+    key = str(package)
+    if key not in _CHAIN_CACHE:
+        root = ET.parse(Path(package) / "piper_x.urdf").getroot()
+        out = []
+        for joint in root.findall("joint"):
+            axis_el = joint.find("axis")
+            lim = joint.find("limit")
+            out.append((
+                joint.find("parent").get("link"), joint.find("child").get("link"),
+                origin(joint.find("origin")), joint.get("type"), joint.get("name"),
+                (vec(axis_el.get("xyz")) if axis_el is not None else None),
+                ((float(lim.get("lower")), float(lim.get("upper"))) if lim is not None else None),
+            ))
+        _CHAIN_CACHE[key] = out
+    return _CHAIN_CACHE[key]
+
+
+def piperx_fk_poses(package, joints: dict, world: np.ndarray) -> dict:
+    """纯位姿 FK（无网格），供 IK/控制循环高频调用"""
+    poses = {"world": world}
+    for parent, child, org, jtype, name, axis, lim in _chain(package):
+        pose = poses[parent] @ org
+        if jtype in ("revolute", "prismatic"):
+            value = joints[name]
+            lo, hi = lim
+            if not lo <= value <= hi:
+                raise ValueError(f"PiperX joint out of limits: {name}")
+            pose = pose @ (motion(axis, value) if jtype == "revolute" else transform(axis * value))
+        poses[child] = pose
+    return poses
+
+
 def piperx_fk(package: Path, joints: dict, world: np.ndarray) -> tuple:
     """FK over the pinned PiperX URDF, revolute + prismatic, original STL triangles."""
     root = ET.parse(package / "piper_x.urdf").getroot()
