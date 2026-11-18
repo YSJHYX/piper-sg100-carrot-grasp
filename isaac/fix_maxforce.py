@@ -1,4 +1,4 @@
-"""手爪关节 maxForce 3 -> 1e4（渲染激活时 Newton 读 USD maxForce，3 N·m 卡住屈指）"""
+"""手爪关节 maxForce -> 1.0 N·m（抓取力限：位置目标+力限=接触施压策略，SG100 执行器量级）"""
 from pathlib import Path
 from pxr import Usd
 
@@ -13,8 +13,8 @@ for side in ('right', 'left'):
         if p.GetTypeName() != 'PhysicsRevoluteJoint':
             continue
         a = p.GetAttribute('drive:angular:physics:maxForce')
-        if a.IsValid() and a.Get() is not None and a.Get() < 100:
-            a.Set(1e4)
+        if a.IsValid() and a.Get() is not None and a.Get() > 1.5 or a.Get() < 1.0:
+            a.Set(1.0)
             n += 1
     st.Save()
     print(f'{side}: maxForce 提升 {n} 个关节')
