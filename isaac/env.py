@@ -13,6 +13,7 @@ SG100 手爪挂在法兰 link 下：掌基固定（法兰刚体的一部分）�
 articulation 刚体 + 12 个 RevoluteJoint（URDF 真实限位 + 角度驱动）。
 """
 import json
+import os
 import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -64,6 +65,7 @@ class PiperVLAEnv:
         from isaacsim.core.api import SimulationContext
         self.sim = SimulationContext(stage_units_in_meters=1.0, physics_dt=1.0 / 240)
         self.res = render_res
+        self.rt_subframes = 16   # 渲染累积子帧（直播可调低提速，build_scene 静态图用 24）
         self._render_dead = not render   # render=False：完全不创建渲染器（防 CPU 自旋）
         if render:
             self._setup_cameras(render_res)
@@ -74,7 +76,12 @@ class PiperVLAEnv:
     # ---------- 引导 ----------
     def _boot_sim(self):
         from isaacsim import SimulationApp
-        self.app = SimulationApp({"headless": True})
+        cfg = {"headless": True}
+        # 570.x 驱动：RTX 要求 580+，跳过版本校验才能建渲染器。
+        # 仅显式设 ISAAC_RTX_BYPASS_DRIVER_CHECK=1 时启用，好驱动机器不受影响。
+        if os.environ.get("ISAAC_RTX_BYPASS_DRIVER_CHECK"):
+            cfg["extra_args"] = ["--/rtx/verifyDriverVersion/enabled=false"]
+        self.app = SimulationApp(cfg)
         import omni.usd
         from pxr import Usd, UsdGeom, Gf, UsdPhysics, UsdShade, Sdf
         import trimesh
@@ -145,10 +152,43 @@ class PiperVLAEnv:
         m = self._mesh('/World/Ground', g, self._mat('/World/Looks/g', (0.38, 0.40, 0.42)))
         self._static_body(m)
 
+    def _mat_textured(self, path, tex_path, rough=0.7):
+        UsdShade, Sdf = self.UsdShade, self.Sdf
+        m = UsdShade.Material.Define(self.stage, path)
+        s = UsdShade.Shader.Define(self.stage, path + '/shader')
+        s.CreateIdAttr('UsdPreviewSurface')
+        uvx = UsdShade.Shader.Define(self.stage, path + '/uvx')
+        uvx.CreateIdAttr('UsdUVTexture')
+        uvx.CreateInput('file', Sdf.ValueTypeNames.Asset).Set(Sdf.AssetPath(str(tex_path)))
+        uvx.CreateInput('sourceColorSpace', Sdf.ValueTypeNames.Token).Set('sRGB')
+        uvx.CreateOutput('rgb', Sdf.ValueTypeNames.Float3)
+        s.CreateInput('diffuseColor', Sdf.ValueTypeNames.Color3f).ConnectToSource(
+            Sdf.Path(path + '/uvx.outputs:rgb'))
+        s.CreateInput('roughness', Sdf.ValueTypeNames.Float).Set(rough)
+        m.CreateSurfaceOutput().ConnectToSource(s.ConnectableAPI(), 'outputs:out')
+        return m
+
+    @staticmethod
+    def _planar_uv(mesh, scale=1.0):
+        """按三角形主法线方向投影生成 face-varying 平面 UV（同 build_scene）"""
+        tri, n = mesh.triangles, mesh.face_normals
+        ax = np.abs(n).argmax(1)
+        uv = np.zeros((len(mesh.faces), 3, 2))
+        for a in range(3):
+            msk = ax == a
+            if not msk.any():
+                continue
+            o1, o2 = [i for i in range(3) if i != a]
+            uv[msk, :, 0] = tri[msk][:, :, o1]
+            uv[msk, :, 1] = tri[msk][:, :, o2]
+        lo, hi = uv.reshape(-1, 2).min(0), uv.reshape(-1, 2).max(0)
+        return (uv - lo) / np.maximum(hi - lo, 1e-9) * scale
+
     def _add_table(self):
         t = CFG['table']
         g = self.trimesh.creation.box(extents=t['size_m']); g.apply_translation(t['center_m'])
-        m = self._mesh('/World/Table', g, self._mat('/World/Looks/t', (0.72, 0.68, 0.60)))
+        wood = self._mat_textured('/World/Looks/t', ROOT / 'assets/textures/wood_color.jpg', 0.55)
+        m = self._mesh('/World/Table', g, wood, uv=self._planar_uv(g, 2.0))
         self._static_body(m)
 
     def _add_arm(self, side):
@@ -284,7 +324,7 @@ class PiperVLAEnv:
         self._render_dead = False
         try:
             for _ in range(3):
-                rep.orchestrator.step(rt_subframes=16)
+                rep.orchestrator.step(rt_subframes=self.rt_subframes)
                 self.app.update()
             d = np.array(self.ann_head.get_data())[..., :3]
             if d.size == 0 or not np.isfinite(d.astype(np.float32)).any():
@@ -298,7 +338,7 @@ class PiperVLAEnv:
         if getattr(self, '_render_dead', False):
             return np.zeros((self.res[1], self.res[0], 3), dtype=np.uint8)
         for _ in range(3):
-            self.rep.orchestrator.step(rt_subframes=16)
+            self.rep.orchestrator.step(rt_subframes=self.rt_subframes)
             self.app.update()
         data = np.ascontiguousarray(np.array(self.ann_head.get_data())[..., :3])
         if data.size == 0 or not np.isfinite(data.astype(np.float32)).any():
