@@ -66,6 +66,7 @@ class PiperVLAEnv:
         self.sim = SimulationContext(stage_units_in_meters=1.0, physics_dt=1.0 / 240)
         self.res = render_res
         self.rt_subframes = 16   # 渲染累积子帧（直播可调低提速，build_scene 静态图用 24）
+        self.render_passes = 3     # 每次观测的渲染遍数（历史防黑屏；直播可用 1 提速 3 倍）
         self._render_dead = not render   # render=False：完全不创建渲染器（防 CPU 自旋）
         if render:
             self._setup_cameras(render_res)
@@ -337,7 +338,7 @@ class PiperVLAEnv:
     def _render(self):
         if getattr(self, '_render_dead', False):
             return np.zeros((self.res[1], self.res[0], 3), dtype=np.uint8)
-        for _ in range(3):
+        for _ in range(self.render_passes):
             self.rep.orchestrator.step(rt_subframes=self.rt_subframes)
             self.app.update()
         data = np.ascontiguousarray(np.array(self.ann_head.get_data())[..., :3])
@@ -473,7 +474,7 @@ class PiperVLAEnv:
             self.sim.step()
         return self.get_obs()
 
-    def step(self, action):
+    def step(self, action, render=True):
         action = np.asarray(action, dtype=float)
         dpos, drot, grip = action[:3], action[3:6], float(action[6])
         # IK：末端位姿增量 -> 关节目标（warm start）
@@ -496,13 +497,13 @@ class PiperVLAEnv:
         self._grip = float(np.clip(grip, 0.0, 1.0))
         for _ in range(self.PHYS_STEPS_PER_ACTION):
             self.sim.step()
-        obs = self.get_obs()
+        obs = self.get_obs(render=render)
         info = {'flange': self._fk_flange('right', sol.x)[:3, 3].tolist(), 'grip': self._grip}
         return obs, 0.0, self.success(), info
 
-    def get_obs(self):
+    def get_obs(self, render=True):
         """qpos=真实物理 DOF（6 臂关节 + 夹爪指令），flange=真实关节角的 FK"""
-        rgb = self._render()
+        rgb = self._render() if render else None
         q = self._dof_read('right', self.JNAMES)
         return {'head': rgb,
                 'qpos': np.concatenate([q, [getattr(self, '_grip', 0.0)]]).astype(np.float32),

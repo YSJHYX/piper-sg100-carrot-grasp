@@ -87,6 +87,7 @@ from isaac.env import PiperVLAEnv, CFG
 env = PiperVLAEnv(render_res=(960, 540), render=True)
 W("render_dead after init:", env._render_dead)
 env.rt_subframes = 8   # 直播降采样换帧率（16->8, ~2x）
+env.render_passes = 1  # 单遍渲染（3->1，防黑屏保护已在别处验证过）
 if env._render_dead:
     STATE["phase"] = "render-dead"
     W("RENDERER DEAD - abort")
