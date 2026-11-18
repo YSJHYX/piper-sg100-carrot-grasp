@@ -269,8 +269,9 @@ class PiperVLAEnv:
         for jname in HAND_JOINTS:
             jp = self.stage.DefinePrim(f"{arm['prim'].GetPath()}/Physics/{jname}")
             for attr, v in (('drive:angular:physics:targetPosition', 0.0),
-                            ('drive:angular:physics:stiffness', 60.0),
-                            ('drive:angular:physics:damping', 6.0)):
+                            ('drive:angular:physics:stiffness', 300.0),
+                            ('drive:angular:physics:damping', 20.0),
+                            ('drive:angular:physics:maxForce', 10.0)):
                 a = jp.GetAttribute(attr)
                 if a is None or not a.IsValid():
                     a = jp.CreateAttribute(attr, self.Sdf.ValueTypeNames.Float)
@@ -406,9 +407,10 @@ class PiperVLAEnv:
             for name, v in zip(self.JNAMES, q_arm):
                 tgt[idx[name]] = v
         if grip is not None:
+            ovr = getattr(self, 'hand_pose_override', None)  # 夹爪化：外部姿态覆盖（如 J1/J9 冻结）
             for name, v in GRIP_CLOSE.items():
                 if name in idx:
-                    tgt[idx[name]] = float(grip) * v
+                    tgt[idx[name]] = float(ovr[name]) if ovr and name in ovr else float(grip) * v
         art.set_dof_position_targets(tgt[None])
 
     def hold_until(self, side, q_des, grip=None, tol=0.04, max_steps=400):
