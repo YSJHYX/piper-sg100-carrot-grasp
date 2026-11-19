@@ -617,5 +617,5 @@ class PiperVLAEnv:
                     and local[:, 2].min() >= -half[2] + .004
                     and local[:, 2].max() < half[2])
 
-    def close(self):
-        self.app.close()
+    def close(self, exit_code=0):
+        self.app.close(exit_code=exit_code)

@@ -45,7 +45,7 @@ $ENV_PYTHON isaac/rebuild_assets.py
 .venv/bin/python -m unittest discover -s tests -v
 $ENV_PYTHON isaac/record_attempt.py
 $ENV_PYTHON isaac/analyze_attempt.py
-$ENV_PYTHON isaac/render_attempt.py
+$ENV_PYTHON isaac/render_attempt.py --stride 3 --samples 8
 ```
 
 首次缺少臂 USD 时，先运行 `$ENV_PYTHON isaac/import_arm_usd.py`，再统一重建。

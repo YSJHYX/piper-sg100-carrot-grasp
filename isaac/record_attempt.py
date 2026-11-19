@@ -19,6 +19,7 @@ def main():
     from isaacsim.core.experimental.prims import RigidPrim
     from pxr import UsdPhysics
     from scipy.optimize import least_squares
+    exit_code = 0
     try:
         env.reset()
         from isaacsim.core.simulation_manager import SimulationManager
@@ -160,10 +161,11 @@ def main():
         (args.output/'result.json').write_text(json.dumps(report,indent=2))
         print('ATTEMPT_DONE',json.dumps(report),flush=True)
     except Exception:
+        exit_code = 1
         import traceback
         traceback.print_exc()
         raise
     finally:
-        env.close()
+        env.close(exit_code=exit_code)
 
 if __name__=='__main__': main()

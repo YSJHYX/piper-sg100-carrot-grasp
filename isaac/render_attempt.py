@@ -13,8 +13,9 @@ def main():
     ap.add_argument('--input',type=Path,default=ROOT/'outputs/review_attempt')
     ap.add_argument('--stride',type=int,default=2)
     ap.add_argument('--preview-frame',type=int,default=None)
+    ap.add_argument('--samples',type=int,default=32)
     args=ap.parse_args()
-    if args.stride < 1: ap.error('--stride must be positive')
+    if args.stride < 1 or args.samples < 1: ap.error('--stride and --samples must be positive')
     trace=np.load(args.input/'trace.npz')
     result=json.loads((args.input/'result.json').read_text())
     from isaacsim import SimulationApp
@@ -32,8 +33,9 @@ def main():
     import imageio.v2 as imageio
     import carb
     settings=carb.settings.get_settings()
-    rep.settings.set_render_pathtraced(samples_per_pixel=32)
+    rep.settings.set_render_pathtraced(samples_per_pixel=args.samples)
     settings.set('/rtx/pathtracing/optixDenoiser/enabled',False)
+    exit_code = 0
     try:
         ctx=omni.usd.get_context()
         ctx.open_stage(str(args.input/'scene.usdc'))
@@ -73,7 +75,7 @@ def main():
             camera('/World/ReplayHand',centre+[.25,.31,.20],centre)
         font=ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',18)
         small=ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',15)
-        rep.settings.set_render_pathtraced(samples_per_pixel=32)
+        rep.settings.set_render_pathtraced(samples_per_pixel=args.samples)
         settings.set('/rtx/pathtracing/optixDenoiser/enabled',False)
         settings.set('/rtx/pathtracing/optixDenoiser/temporalMode/enabled',False)
         settings.set('/rtx/pathtracing/optixDenoiser/AOV',False)
@@ -81,7 +83,7 @@ def main():
         settings.set('/rtx/post/filmGrain/enabled',False)
         print('RENDER_SETTINGS',settings.get('/rtx/rendermode'),settings.get('/rtx/pathtracing/totalSpp'),flush=True)
         set_frame(args.preview_frame if args.preview_frame is not None else 0)
-        for _ in range(8): rep.orchestrator.step(rt_subframes=4,pause_timeline=True)
+        for _ in range(2): rep.orchestrator.step(rt_subframes=1,pause_timeline=True)
         dest=args.input/('preview.mp4' if args.preview_frame is not None else 'gripper_attempt.mp4')
         writer=imageio.get_writer(str(dest),fps=24/args.stride,codec='libx264',quality=8,macro_block_size=16,
                                   ffmpeg_params=['-movflags','+faststart'])
@@ -113,9 +115,10 @@ def main():
         finally: writer.close()
         print('VIDEO_DONE',dest,flush=True)
     except Exception:
+        exit_code = 1
         import traceback
         traceback.print_exc()
         raise
-    finally: app.close()
+    finally: app.close(exit_code=exit_code)
 
 if __name__=='__main__': main()
