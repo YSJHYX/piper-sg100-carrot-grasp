@@ -33,7 +33,7 @@ def geometry_digest(stage):
   for a in p.GetAttributes():
    name=a.GetName()
    if name.startswith(('physics:','physx','xformOp')) or (p.IsA(UsdGeom.Mesh) and name in ['points','faceVertexIndices','faceVertexCounts','normals']):
-    h.update((str(p.GetPath())+'/'+name).encode());value=a.Get();h.update(str(value).encode() if not name in ['points','faceVertexIndices','faceVertexCounts','normals'] else np.asarray(value).tobytes())
+    h.update((str(p.GetPath())+'/'+name).encode());value=a.Get();h.update(b'<none>' if value is None else (str(value).encode() if not name in ['points','faceVertexIndices','faceVertexCounts','normals'] else np.asarray(value).tobytes()))
  return h.hexdigest()
 def prepare(ep):
  from pxr import Usd

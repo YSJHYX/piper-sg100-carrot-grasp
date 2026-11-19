@@ -16,3 +16,6 @@
 
 - Image-mode LeRobot creates large derived Arrow caches. Set `HF_DATASETS_CACHE` to
   `datasets/cache/huggingface_datasets` on the data volume before importing dataset libraries.
+
+- Appearance revisions keep the same six physical episodes. Read registry.json and
+  docs/APPEARANCE_GREEN_V2.md; original yellow RGB hashes belong to yellow_v1/raw.
