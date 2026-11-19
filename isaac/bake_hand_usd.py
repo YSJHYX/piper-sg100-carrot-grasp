@@ -1,14 +1,7 @@
-"""把 SG100 手爪烘焙进臂 USD（Newton 物理层）。
+"""Bake SG100 into each PiperX articulation using MJCF frames, signed axes and inertias.
 
-掌基并入 flange_link（无刚体 API=焊接）；指节 = 嵌套 Xform + RigidBody/Mass +
-NewtonMass；关节 = PhysicsRevoluteJoint + NewtonJointAPI + 角度驱动（与
-URDF 导入器的 joint1-6 完全同配方）。碰撞网格顶点直接烘焙（convexHull）。
-
-用法（venv 普通 python 即可，无需 Isaac）：
-    /root/autodl-tmp/env_isaaclab/bin/python isaac/bake_hand_usd.py
-产物：isaac/assets/piperx_right.usd（右手版）、isaac/assets/piperx_left.usd（左手版）
+Called by rebuild_assets.py. Visual meshes are added by bake_hand_visuals.py.
 """
-import copy
 import shutil
 import sys
 import xml.etree.ElementTree as ET
@@ -18,6 +11,7 @@ import numpy as np
 import trimesh
 from pxr import Sdf, Usd, UsdGeom, UsdPhysics, Gf
 from scipy.spatial.transform import Rotation
+from gripper import axis_frame
 
 ROOT = Path(__file__).resolve().parents[1]
 ASSETS = ROOT / 'isaac' / 'assets'
@@ -38,9 +32,13 @@ def parse_hand(hdir):
     def walk(body, parent):
         info = {'pos': np.array([float(v) for v in (body.get('pos') or '0 0 0').split()]),
                 'quat': np.array([float(v) for v in (body.get('quat') or '1 0 0 0').split()]),
-                'parent': parent, 'joints': [], 'geoms': []}
+                'parent': parent, 'joints': [], 'geoms': [], 'inertial': body.find('inertial')}
         for j in body.findall('joint'):
             lo, hi = [float(v) for v in j.get('range').split()]
+            if j.get('name') == 'little_j1' and hi > 3.13:
+                hi = np.pi
+            if j.get('name') == 'thumb_j2':
+                lo = -np.deg2rad(150)
             info['joints'].append({'name': j.get('name'),
                                    'axis': np.array([float(v) for v in j.get('axis').split()]),
                                    'lo': lo, 'hi': hi})
@@ -86,6 +84,11 @@ def bake(side, dst):
     assert stage.GetPrimAtPath(FLANGE), f'physics.usda 无 {FLANGE} over 骨架'
     layer = stage.GetRootLayer()
 
+    # Rebuild SG100, removing stale disabled colliders and old joint frames.
+    stage.RemovePrim(FLANGE + '/SG100')
+    for jp in list(stage.GetPrimAtPath('/piper_x/Physics').GetChildren()):
+        if jp.GetName().startswith(('thumb_', 'index_', 'middle_', 'little_')):
+            stage.RemovePrim(jp.GetPath())
     hdir = SG100[side]
     bodies = parse_hand(hdir)
     meshes = {m.get('name'): trimesh.load_mesh(hdir / 'meshes' / m.get('file'), process=False)
@@ -104,7 +107,7 @@ def bake(side, dst):
             mesh = trimesh.intersections.slice_mesh_plane(mesh, [0, 0, 1.0], [0, 0, 0.0005], cap=False)
         add_mesh(stage, f'{palm.GetPath()}/geom_{k}', mesh, g, collide=True)
     spacer = trimesh.creation.cylinder(radius=0.023, height=SPACER_H, sections=32)
-    add_mesh(stage, f'{palm.GetPath()}/spacer', spacer, {'pos': np.array([0, 0, SPACER_H / 2]), 'quat': np.array([1., 0, 0, 0])}, collide=True)
+    add_mesh(stage, f'{palm.GetPath()}/spacer', spacer, {'pos': np.array([0, 0, -SPACER_H / 2]), 'quat': np.array([1., 0, 0, 0])}, collide=True)
 
     # 指节链（法兰系局部链）+ 关节
     local = {'base_link': T_FLANGE_HAND}   # 相对法兰系
@@ -125,15 +128,18 @@ def bake(side, dst):
         x.AddOrientOp().Set(quatf(T_rel[:3, :3]))
         UsdPhysics.RigidBodyAPI.Apply(link)
         UsdPhysics.MassAPI.Apply(link)
-        add_api(link, 'NewtonMassAPI')  # 全量：RigidBody+Mass 由 Apply 先写入
-        link.CreateAttribute('physics:mass', Sdf.ValueTypeNames.Float).Set(
-            FINGER_MASS.get(name.split('_')[-1], 0.03))
+        # Mass and inertia are copied from the MJCF inertial element.
+        mass = info['inertial']
+        link.CreateAttribute('physics:mass', Sdf.ValueTypeNames.Float).Set(float(mass.get('mass')))
+        link.CreateAttribute('physics:centerOfMass', Sdf.ValueTypeNames.Point3f).Set(Gf.Vec3f(*map(float, mass.get('pos').split())))
+        link.CreateAttribute('physics:diagonalInertia', Sdf.ValueTypeNames.Float3).Set(Gf.Vec3f(*map(float, mass.get('diaginertia').split())))
+        link.CreateAttribute('physics:principalAxes', Sdf.ValueTypeNames.Quatf).Set(quatf_wxyz(list(map(float, mass.get('quat').split()))))
         for k, g in enumerate(info['geoms']):
             add_mesh(stage, f'{link.GetPath()}/geom_{k}', meshes[g['mesh']], g, collide=True)
         local[name] = T
         prims[name] = link
         for j in info['joints']:
-            M = np.diag([-1.0, -1.0, 1.0]) if np.allclose(j['axis'], [0, 0, -1]) else np.eye(3)
+            M = axis_frame(j['axis'])
             joint_specs.append((j['name'], info['parent'], name, M, j['lo'], j['hi']))
         for child in [n for n, b in bodies.items() if b['parent'] == name]:
             add_finger(child)
@@ -144,13 +150,14 @@ def bake(side, dst):
     flange_prim = stage.GetPrimAtPath(FLANGE)
     for jname, parent, child, M, lo, hi in joint_specs:
         jp = UsdPhysics.RevoluteJoint.Define(stage, f'/piper_x/Physics/{jname}')
-        UsdPhysics.DriveAPI.Apply(jp.GetPrim(), 'angular')  # 先 Apply 再全量补 Newton 标
-        add_api(jp.GetPrim(), 'NewtonJointAPI', 'PhysicsJointStateAPI:angular')
+        UsdPhysics.DriveAPI.Apply(jp.GetPrim(), 'angular')  # Angular force drive with runtime tensor gains.
+        add_api(jp.GetPrim(), 'PhysicsJointStateAPI:angular')
         body0 = flange_prim if parent == 'base_link' else prims[parent]
         jp.CreateBody0Rel().SetTargets([body0.GetPath()])
         jp.CreateBody1Rel().SetTargets([prims[child].GetPath()])
         jp.CreateAxisAttr('Z')
-        T0, T1 = local[parent], local[child]
+        T0 = np.eye(4) if parent == 'base_link' else local[parent]
+        T1 = local[child]
         jp.CreateLocalPos0Attr(Gf.Vec3f(*map(float, T0[:3, :3].T @ (T1[:3, 3] - T0[:3, 3]))))
         jp.CreateLocalRot0Attr(quatf(T0[:3, :3].T @ T1[:3, :3] @ M))
         jp.CreateLocalPos1Attr(Gf.Vec3f(0, 0, 0))
@@ -158,12 +165,12 @@ def bake(side, dst):
         jp.CreateLowerLimitAttr(float(np.degrees(lo)))
         jp.CreateUpperLimitAttr(float(np.degrees(hi)))
         UsdPhysics.DriveAPI.Apply(jp.GetPrim(), 'angular')
-        jp.GetPrim().CreateAttribute('drive:angular:physics:type', Sdf.ValueTypeNames.Token).Set('POSITION')
+        jp.GetPrim().CreateAttribute('drive:angular:physics:type', Sdf.ValueTypeNames.Token).Set('force')
         jp.GetPrim().CreateAttribute('drive:angular:physics:targetPosition', Sdf.ValueTypeNames.Float).Set(0.0)
-        jp.GetPrim().CreateAttribute('drive:angular:physics:stiffness', Sdf.ValueTypeNames.Float).Set(60.0)
-        jp.GetPrim().CreateAttribute('drive:angular:physics:damping', Sdf.ValueTypeNames.Float).Set(6.0)
-        jp.GetPrim().CreateAttribute('drive:angular:physics:maxForce', Sdf.ValueTypeNames.Float).Set(3.0)
-        jp.GetPrim().CreateAttribute('newton:velocityLimit', Sdf.ValueTypeNames.Float).Set(20.0)
+        jp.GetPrim().CreateAttribute('drive:angular:physics:stiffness', Sdf.ValueTypeNames.Float).Set(30.0)
+        jp.GetPrim().CreateAttribute('drive:angular:physics:damping', Sdf.ValueTypeNames.Float).Set(2.0)
+        jp.GetPrim().CreateAttribute('drive:angular:physics:maxForce', Sdf.ValueTypeNames.Float).Set(1.5)
+        jp.GetPrim().CreateAttribute('newton:velocityLimit', Sdf.ValueTypeNames.Float).Set(120.0)
 
     stage.Save()
     print(f'{side}: 掌基并入法兰 + {len(prims)} 指节 + {len(joint_specs)} 关节 -> {phys}')
@@ -192,9 +199,8 @@ def add_mesh(stage, path, mesh, g, collide):
 
 if __name__ == '__main__':
     left = ASSETS / 'piperx_left.usd'
-    if left.exists():
-        shutil.rmtree(left)
-    shutil.copytree(SRC_DIR, left)  # 先拷干净源（在 right 被烘之前）
+    if not left.exists():
+        shutil.copytree(SRC_DIR, left)  # 先拷干净源（在 right 被烘之前）
     bake('right', SRC_DIR)
     bake('left', left)
     print('BAKE_ALL_OK')

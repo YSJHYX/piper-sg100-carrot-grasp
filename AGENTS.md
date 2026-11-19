@@ -1,0 +1,14 @@
+# Project maintenance
+
+- Read README.md and docs/REVIEW_20261119.md for current evidence and limitations.
+- Scope: right PiperX + right SG100, simulation first. Do not operate real hardware.
+- Right hand mapping lives only in isaac/gripper.py. J1=90°, J9=180°, J4=0° throughout
+  the task after conversion; restore the original hand only after returning home.
+- Use position targets for physics control. Do not teleport fingers or attach the carrot
+  to fake a grasp. Rendering a recorded pose trace must be labelled as replay.
+- Preserve finite model joint limits. A rendered grasp is not evidence of contact stability.
+- Rebuild through isaac/rebuild_assets.py, not ad hoc USD patch scripts.
+- Keep experimental outputs in outputs/ and exclude them from Git. Keep source entry points
+  few and documented; remove obsolete alternatives once a replacement is checked.
+- RGB unavailable means None/error, never a silently accepted black training image.
+- Dataset collection and pi0.5 training have not been validated. Do not claim otherwise.

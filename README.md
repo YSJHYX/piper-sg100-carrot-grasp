@@ -1,102 +1,66 @@
-# PiperX 双臂 胡萝卜抓取 — Isaac Sim 场景
+# PiperX + SG100 胡萝卜抓放仿真
 
-**双 PiperX + 双 SG100 手爪**的胡萝卜→托盘抓放任务场景。CPU 静态预览（几何/相机回归）与 **Isaac Sim 6.2 GPU 渲染场景**双轨维护，配置单一事实源 `config/scene_dual.json`。
+目标：右侧 PiperX 配 SG100 夹爪形态，抓取胡萝卜放入托盘并回位。左臂停泊。
+当前在修复和验证仿真抓取；可靠成功抓放、正式数采和 π0.5 训练尚未完成。
 
-![Isaac 全景](previews/isaac_full_scene_v2.png)
+## 当前入口
 
-![老师视角](previews/isaac_teacher_view.png)
+- `isaac/env.py`：PhysX 动力学环境，右臂 7 维动作。
+- `isaac/gripper.py`：唯一的右手姿态和开合映射，单位为模型关节弧度。
+- `isaac/rebuild_assets.py`：统一重建手爪、关节帧、质量惯量和视觉网格。
+- `isaac/record_attempt.py`：物理运行，记录实际刚体世界位姿、手指角和任务阶段。
+- `isaac/render_attempt.py`：关闭物理后回放记录，输出 MP4。
+- `isaac/build_scene.py`：静态布局预览，不是抓取程序。
+- `tests/`：相机投影、夹爪约束、负轴方向和成功判定回归。
 
-## 当前状态（2026-11-17）
+旧抓取版本、重复探针、直接改写关节位置的旧直播和一次性补丁脚本已移出当前代码。
+历史保存在 Git 和容器 `/root/autodl-tmp/carrot-backups/`。历史实验假设不能当作已证明结论。
 
-| 项 | 状态 |
-|---|---|
-| 双臂 PiperX | ✅ 关节全零初始位（URDF 零位），真实 STL + FK 直写位姿 |
-| gym 环境 | ✅ `PiperVLAEnv`（isaac/env.py）：reset 带种子随机化、step=末端位姿增量+夹爪、URDF 限位 IK、成功判定；冒烟全绿（`6b62eb4`） |
-| SG100 挂进 env | ✅ 视觉层：臂 STL + 手 photo OBJ 烘焙显示、关节帧修复（活体 <1mm 对齐 FK）、右手夹爪化姿态演示（J1/J9 冻结两爪开合，运动学驱动）；**动力学抓取未通**（Newton 驱动在渲染环境步进受限，见 probes/FINDINGS 2026-11-18 下午） |
-| 双 SG100 手爪 | ✅ 右手修正版（底座平面切割）+ 左手 sg100_left.xml，全零张手位；转接件 Rz(180°) 安装 → **手指朝前、掌心向下**（臂保持零位） |
-| 转接法兰 | ✅ 40mm 短柱（紫色临时几何体，未做厂商校核） |
-| 胡萝卜 | ✅ Sketchfab CC-BY「Realistic Carrot」(Ati/azripxd)，30k 顶点，纯橙渲染 + 顶端 20% 染绿缨 |
-| 收纳托盘 | ✅ Sketchfab CC-BY「Storage Tray」(Saandy)，开口朝上，PBR 贴图 |
-| 桌面 | ✅ ambientCG CC0 木纹（UV 平面映射） |
-| 三机位相机 | ✅ head 老师视角 + 双腕相机（法兰系局部外参，光学约定转换） |
-| CPU 回归 | ✅ dual_preview.py 全部断言（可见率/几何/镜像一致性） |
-| Isaac 渲染 | ✅ 4090 GPU 验证（SCENE_OK，双视角 + 特写） |
-| 实时观看 | ✅ HTTP/JPEG 流（isaac/stream_view.py，容器 127.0.0.1:8093 + SSH 隧道，~3.5fps@960x540） |
+## 右手约定
 
-## 世界坐标系与布局
+J1～J11：`thumb_j1 thumb_j2 thumb_j3 index_j1 index_j2 index_j3
+middle_j1 middle_j2 little_j1 little_j2 little_j3`。
+第四根手指沿用资产名 `little`，不按中文名称重新排列。
 
-原点 = 桌面中心正下方地面点，+Z 向上，+Y 指向观察者（老师）一侧，单位米。
+| 姿态（度） | J1 | J2 | J3 | J4 | J5 | J6 | J7 | J8 | J9 | J10 | J11 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 张开 | 90 | -150 | 0 | 0 | 0 | 0 | 0 | 0 | 180 | 0 | 0 |
+| 闭合参考 | 90 | -90 | 50 | 0 | 50 | 50 | 50 | 50 | 180 | 50 | 50 |
 
-| 物体 | 坐标/尺寸 |
-|---|---|
-| 桌面 | 中心 (0, 0, 0.72)，1.10(X) × 0.85(Y) |
-| 右臂基座 | (0.20, −0.28, 0.72)，零位法兰 (0.20, −0.183, 0.937) |
-| 左臂基座 | (−0.20, −0.28, 0.72) |
-| 胡萝卜 | (0.18, 0.25)，总长 0.22 沿 +Y，托盘右前方近桌边 |
-| 托盘 | (−0.22, 0.16)，0.26 × 0.30 × 0.09 开口朝上，Piper 左手侧 |
-| head 相机 | (0, 1.5, 1.5)，俯角 25.5°，FOV 68°，1280×960 |
-| 腕相机 ×2 | 右：法兰系 (0, −0.24, 0.08) 瞄准胡萝卜；左：镜像停泊 |
+先抬高获得净空，再缓慢进入夹爪形态。任务期间保持 J1=90°、J9=180°、J4=0°；
+释放后仍保持，回到起始工作位才恢复原手形。50°不是最终闭合上限。
+`closure=0` 张开，`0.5` 到达闭合参考，`1` 在模型限位内继续闭合。
+模型角不是 SDK 电机协议角，不要额外套一遍 SDK 的符号转换。
+位置目标固定不代表物理角度绝对不变，必须检查实际反馈。
 
-## Isaac 场景（isaac/）
+## 运行
 
-- `build_scene.py`：从 scene_dual.json 构建 USD——臂网格 STL+FK 直写（URDF 转换器会静默丢网格，不可用）、SG100 经 hand_fk 挂载、物体资产加载缩放、贴图材质、灯光+地面烘焙
-- `run_env.sh`：运行环境变量（root/Vulkan loader/NVIDIA ICD）
-- `setup_env.sh`：AutoDL 容器一次性环境修复（GLVND→Vulkan loader 编译，幂等）
-- `env.py`：`PiperVLAEnv` gym 环境（Isaac 6.2 Newton）。reset(randomize, seed) 双臂回零 + 萝卜/托盘随机摆放；step(7 维动作) = 末端位姿增量 + 夹爪开合 → IK（URDF 真实限位、warm start）→ 关节位置驱动；观测 head 224×224 RGB + qpos(7=6 关节+夹爪) + 法兰位姿；success=萝卜包围盒中心入托盘
-- `import_arm_usd.py`：从 URDF 重建 `isaac/assets/piperx_*.usd`（Isaac 6.2 URDFImporter API；`isaac/assets/` 不进 git，丢了随时重建）
-- `bake_hand_usd.py`：把 SG100 烘焙进臂 USD（掌基并入 flange_link、指节嵌套 link + RevoluteJoint，apiSchemas 补 NewtonJointAPI/NewtonMassAPI；产出 right/left 两版）
-- `test_env_hand.py`：SG100 集成冒烟测试（夹爪驱动跟踪 / 臂动作回归 / 抓取尝试）
-- `ENV_NOTES.md`：踩坑记录（Vulkan 三层根因、USD prim 命名/材质/会话层陷阱）
-
-运行：
+在项目根目录执行。原始资产需在 `assets/local/` 和 `assets/objects/`。
 
 ```bash
 source isaac/run_env.sh
-$ENV_PYTHON isaac/build_scene.py       # 重建 scene_dual.usd + 双视角验证渲染
-$ENV_PYTHON isaac/import_arm_usd.py    # 重建臂 USD（含 Physics variant payloads）
-$ENV_PYTHON isaac/bake_hand_usd.py     # SG100 烘进臂 USD（纯 CPU，无需 Isaac）
-$ENV_PYTHON /tmp/test_env_hand.py      # 冒烟（渲染不可用时自动物理-only 降级）
-```
-
-## 相机约定（重要）
-
-外参为 `T_parent_optical`（光学 +X 右 / +Y 下 / +Z 前），欧拉 `Rz(yaw)Ry(pitch)Rx(roll)`。腕相机 rpy 为**法兰系局部值**（瞄准解算须先左乘法兰旋转的逆再分解）。历史版本存在绕视轴 180° 滚转错误，2026-11-16 已修复并回归锁定。
-
-## 资产来源
-
-| 资产 | 来源 | 许可 |
-|---|---|---|
-| PiperX URDF+STL | orcabotics/piperx-mjlab-public @ e5ea1f5（逐文件哈希校验） | MIT |
-| SG100 右手 | ZhuWeiwen315/manus-sg100-teleop @ 4873f8d（私有，token 拉取，网格不入库） | 授权本地副本 |
-| SG100 左手 | 同上 sg100_left.xml + meshes | 授权本地副本 |
-| 胡萝卜 | Sketchfab [Realistic Carrot](https://sketchfab.com/3d-models/realistic-carrot-3d-model-344568d6719242b9ad90030cbf58ace4) by Ati | CC-BY 4.0 |
-| 托盘 | Sketchfab [Storage Tray](https://sketchfab.com/3d-models/storage-tray-7e4d5f924ebb48658380fddf47758809) by Saandy | CC-BY 4.0 |
-| 木纹/纸板贴图 | ambientCG（已弃用纸板改托盘） | CC0 |
-
-详见 [assets/sources.json](assets/sources.json) 与 [资产说明](docs/ASSETS.md)。
-
-## CPU 静态预览（回归工具）
-
-```bash
-.venv/bin/python scripts/dual_preview.py
+# 当前主机可显式尝试绕过版本检查；这不保证渲染可用。
+export ISAAC_RTX_BYPASS_DRIVER_CHECK=1
+$ENV_PYTHON isaac/rebuild_assets.py
 .venv/bin/python -m unittest discover -s tests -v
+$ENV_PYTHON isaac/record_attempt.py
+$ENV_PYTHON isaac/analyze_attempt.py
+$ENV_PYTHON isaac/render_attempt.py
 ```
 
-![CPU 预览](previews/scene_preview_dual.png)
+首次缺少臂 USD 时，先运行 `$ENV_PYTHON isaac/import_arm_usd.py`，再统一重建。
+视频依赖首次安装：`$ENV_PYTHON -m pip install -r requirements-video.txt`。
+输出在 `outputs/review_attempt/`：`scene.usdc`、`trace.npz`、`result.json`、阶段 JPG 和
+`gripper_attempt.mp4`。生成文件不进 Git。
+视频回放实际物理位姿，不把萝卜附着到手上，也不代表已完成 VLA 同步采集。
+失败尝试不能自动作为成功示范。
 
-## 已知边界
+## API 与边界
 
-- 物理抓取/接触/摩擦未验证；左臂为几何镜像约定（CPU 端），Isaac 端左手暂用右手模型同款处理
-- 转接法兰为视觉原型；SG100 拇指轴修正非厂家确认
-- 腕相机在零位姿态下被手指部分遮挡（物理事实，预抓取位恢复全视野）
-
-## 路线
-
-场景 ✅ → gym 封装 ✅ → SG100 挂进 env ✅（视觉/夹爪演示） → **Newton 驱动步进修复 + 动力学抓取（当前）** → wrist 相机观测 → 键盘遥操作 → LeRobot 录制 → openpi 训练 π0.5 → 真机部署。
-
-### 已知边界（2026-11-17）
-
-- Isaac 6.2 用 Newton 求解器：关节需 `NewtonJointAPI`、link 需 `NewtonMassAPI`（apiSchemas）；普通 UsdPhysics 极大坐标关节（不在 articulation 内）会被 `sim.stop()/play()` 与任何物理重置**静默丢弃**——SG100 必须烘焙进臂 USD 成为 articulation 一部分
-- 引用 USD 内部 prim 的普通 USD 位姿读取是静态快照（文件值），动没动要以 `state:angular:physics:position`（关节角）或 tensor API 读物理态
-- 宿主驱动 570.124（AutoDL 新实例）下 RTX 渲染器初始化失败（老实例 595.71 正常）；env 已做物理-only 降级，渲染采数据需换 595+ 驱动主机
-- 手指动力学驱动未通：烘焙链路/关节帧/限位/驱动属性均已验证，渲染环境下 Newton 驱动力步进受限（见 probes/FINDINGS），演示层用运动学位姿直写
+`step([dx,dy,dz,droll,dpitch,dyaw,closure])`：米、弧度；24Hz 控制，240Hz 物理，每动作10步。
+这是本项目四返回值接口，尚不是完整 Gymnasium Env。
+观测：`qpos`（6臂关节＋夹爪命令）、`hand_qpos`（11个实测手关节）、
+`flange`（3维实测关节FK）、`head`（RGB，禁用或失败时为None）。腕部观测未接入。
+托盘为静态底板＋四壁碰撞体，开口可进入。成功需萝卜完整包围盒位于实际托盘腔内，
+连续保持12个动作步。转接柱、碰撞网格为仿真近似；左臂不做本次抓取验收。
+本次检查和剩余问题见 `docs/REVIEW_20261119.md`；资产见 `docs/ASSETS.md`。

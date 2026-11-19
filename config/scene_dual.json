@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "status": "CPU static preview only; Isaac and physical grasp have NOT run. PiperX assets pinned from orcabotics/piperx-mjlab-public (MIT). LEFT ARM IS A PREVIEW CONVENTION: exact geometric mirror of the right arm across the vertical plane x=0; a vendor left-arm model is pending and must replace it before Isaac integration.",
+  "status": "Isaac Sim PhysX grasp-attempt scene. Physical success, dataset collection and pi0.5 training are not yet validated.",
   "units": {
     "length": "metre",
     "angle": "radian",
@@ -34,8 +34,8 @@
     "note": "open storage tray replacing the cardboard box, per user 2026-11-16",
     "future_physics": {
       "mass_kg": 0.3,
-      "collision": "convex approximation",
-      "status": "parameters only"
+      "collision": "static compound: bottom and four walls; open cavity",
+      "status": "Runtime static tray; not a movable rigid body"
     }
   },
   "arms": {
@@ -95,12 +95,12 @@
     }
   },
   "carrot": {
-    "asset_type": "temporary procedural tapered convex solid, NOT a scanned carrot",
+    "asset_type": "Sketchfab CC-BY Realistic Carrot by Ati; scaled scan",
     "center_xy_m": [
       0.18,
       0.25
     ],
-    "length_m": 0.18,
+    "length_m": 0.22,
     "base_radius_m": 0.018,
     "tip_radius_m": 0.004,
     "axis_world": [
@@ -114,7 +114,7 @@
       "gravity_m_s2": 9.81,
       "collision": "convex hull",
       "friction_candidate": 0.8,
-      "status": "parameters only; not instantiated or validated"
+      "status": "Runtime mass 0.08 kg, convex hull collision; dynamics need evaluation"
     }
   },
   "render": {

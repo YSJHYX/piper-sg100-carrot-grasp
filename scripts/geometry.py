@@ -50,7 +50,9 @@ def hand_fk(source, joints, world):
         for joint in body.findall("joint"):
             q = joints[joint.get("name")]
             lower, upper = vec(joint.get("range"))
-            if not lower <= q <= upper:
+            if joint.get('name') == 'little_j1' and upper > 3.13: upper = np.pi
+            if joint.get('name') == 'thumb_j2': lower = -np.deg2rad(150)
+            if not lower - 1e-7 <= q <= upper + 1e-7:
                 raise ValueError(f"SG100 joint out of limits: {joint.get('name')}")
             pivot = vec(joint.get("pos"))
             pose = pose @ transform(pivot) @ motion(vec(joint.get("axis")), q) @ transform(-pivot)

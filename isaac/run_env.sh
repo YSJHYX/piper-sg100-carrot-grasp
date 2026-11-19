@@ -5,3 +5,6 @@ export VK_DRIVER_FILES=/etc/vulkan/icd.d/nvidia_icd.json    # 只用 NVIDIA ICD�
 # 用法示例：
 #   source isaac/run_env.sh
 #   /root/autodl-tmp/env_isaaclab/bin/python your_script.py
+
+# Override ENV_PYTHON to use another Isaac installation.
+export ENV_PYTHON="${ENV_PYTHON:-/root/autodl-tmp/env_isaaclab/bin/python}"
