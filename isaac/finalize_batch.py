@@ -23,6 +23,7 @@ def main():
    if not src.exists():continue
    rel=src.relative_to(ROOT);dest=p/'provenance/source'/rel;dest.parent.mkdir(parents=True,exist_ok=True);shutil.copy2(src,dest);hashes[str(rel)]=sha(dest)
   (p/'provenance/source_sha256.json').write_text(json.dumps(hashes,indent=2))
+  shutil.copy2(BASE/'openpi_environment.json',p/'provenance/environment.json')
   (p/'provenance/git.txt').write_text(subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT).decode()+subprocess.check_output(['git','status','--short'],cwd=ROOT).decode())
   stage=Usd.Stage.Open(str(p/'scene.usdc'));copied={}
   for prim in stage.Traverse():
@@ -35,6 +36,11 @@ def main():
       name=sha(src)[:12]+'_'+src.name;dest=p/'scene_assets'/name;dest.parent.mkdir(exist_ok=True);shutil.copy2(src,dest)
       attr.Set(Sdf.AssetPath('scene_assets/'+name));copied[str(src)]=name
   stage.GetRootLayer().Export(str(p/'scene_portable.usdc'))
+  m['raw_units_by_side']={}
+  for side,names in m['dof_names_by_side'].items():
+   kinds={prim.GetName():str(prim.GetTypeName()) for prim in stage.Traverse() if '/Arm_'+side+'/' in str(prim.GetPath()) and str(prim.GetTypeName()).endswith('Joint')}
+   assert all(name in kinds for name in names), (side,set(names)-set(kinds))
+   m['raw_units_by_side'][side]={name:('metre / newton' if kinds[name]=='PhysicsPrismaticJoint' else 'radian / newton-metre') for name in names}
   m['portable_scene']='scene_portable.usdc';m['portable_assets']=copied
   m['canonical_success_labels']='analysis/inside_tray; raw online labels retained'
   m['sensor_note']='Exact physics state trace replay, no re-simulation; camera exposure wall time is offline and differs from simulation timestamp.'
