@@ -1,11 +1,14 @@
 """Export all raw transitions via the exact LeRobot revision pinned by OpenPI."""
-import argparse,json
+import argparse,json,os
 from pathlib import Path
 import h5py,numpy as np
 
 def main():
     ap=argparse.ArgumentParser();ap.add_argument('--input',type=Path,required=True);ap.add_argument('--output',type=Path,required=True)
     args=ap.parse_args()
+    cache=args.output.resolve().parent.parent/'cache/huggingface_datasets'
+    cache.mkdir(parents=True,exist_ok=True)
+    os.environ.setdefault('HF_DATASETS_CACHE',str(cache))
     # Existing datasets are appended in episode-index order; previous episode files stay unchanged.
     from lerobot.common.datasets.lerobot_dataset import LeRobotDataset
     m=json.loads((args.input/'manifest.json').read_text());cams=m['camera_names'];N=m['transitions']

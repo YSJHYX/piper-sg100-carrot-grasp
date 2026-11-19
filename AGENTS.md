@@ -13,3 +13,6 @@
 - RGB unavailable means None/error, never a silently accepted black training image.
 - Episode 000000 raw capture/export checks are documented in docs/EXPERT_000000.md and its manifests.
   pi0.5 training has not run. Preserve raw data and do not silently filter phases.
+
+- Image-mode LeRobot creates large derived Arrow caches. Set `HF_DATASETS_CACHE` to
+  `datasets/cache/huggingface_datasets` on the data volume before importing dataset libraries.
