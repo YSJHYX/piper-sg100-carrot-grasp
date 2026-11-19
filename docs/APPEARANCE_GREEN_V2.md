@@ -27,3 +27,9 @@ lerobot/ replaced. The registry then carries the new appearance version and pare
 The native converter's `--prune-cache` releases regenerable Arrow caches between loads
 and after validation, so image dataset append caches cannot accumulate on a small disk.
 No cleaning, training normalization or pi0.5 training runs as part of this revision.
+
+The user subsequently requested removal of the old yellow version. The concurrent
+`--prune-yellow` mode removes each old HDF5 only after green raw and LeRobot validation,
+records parent/new hashes, and anchors directory descriptors to stay safe during renames.
+Old scene metadata remains until the final geometry audit; old-version files are then
+removed. Six physical episodes remain, with their numerical data unchanged.
