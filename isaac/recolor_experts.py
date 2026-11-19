@@ -199,9 +199,57 @@ def prune_yellow_when_validated():
   if len(done)<6:time.sleep(10)
  print('SIX_OLD_YELLOW_HDF5_REMOVED',flush=True)
 
+def audit_published_and_remove_old():
+ from pxr import Usd
+ assert (VERSION/'complete.marker').exists()
+ deleted=json.loads((VERSION/'deleted_yellow_hdf5.json').read_text());assert len(deleted)==6
+ yellow=(BASE/'appearance_versions/yellow_v1').resolve()
+ assert yellow.name=='yellow_v1' and yellow.is_relative_to(BASE.resolve())
+ results=[]
+ for ep in range(6):
+  p=BASE/'raw'/f'episode_{ep:06d}';old=yellow/'raw'/p.name;m=json.loads((p/'manifest.json').read_text());parent=json.loads((p/'parentage.json').read_text())
+  a=geometry_digest(Usd.Stage.Open(str(old/'scene.usdc')));b=geometry_digest(Usd.Stage.Open(str(p/'scene.usdc')));assert a==b
+  assert numeric_digest(p/m['hdf5'])==m['numeric_digest_sha256']
+  assert filehash(old/'trace.npz')==filehash(p/'trace.npz')
+  proof=next(r for r in deleted if r['episode_index']==ep)
+  assert filehash(p/m['hdf5'])==proof['verified_new_hdf5_sha256']==(p/'hdf5.sha256').read_text().split()[0]
+  parent.update(geometry_physics_digest_sha256=a,geometry_physics_unchanged=True,parent_raw_deleted_as_requested=True)
+  write(p/'parentage.json',parent)
+  parquet=BASE/'lerobot/data/chunk-000'/f'episode_{ep:06d}.parquet'
+  results.append({'episode_index':ep,'geometry_physics_digest_sha256':a,'numeric_digest_sha256':m['numeric_digest_sha256'],'raw_hdf5_bytes':(p/m['hdf5']).stat().st_size,'raw_directory_bytes':sum(x.stat().st_size for x in p.rglob('*') if x.is_file()),'native_parquet_bytes':parquet.stat().st_size,'video_bytes':(p/f'expert_{ep:06d}.mp4').stat().st_size,'old_hdf5_bytes_removed':proof['deleted_bytes']})
+ print('SIX_GEOMETRY_NUMERIC_AND_TRACE_IDENTITIES_VERIFIED',flush=True)
+ cache=ROOT/'datasets/cache/huggingface_datasets';os.environ['HF_DATASETS_CACHE']=str(cache);os.environ['HF_LEROBOT_HOME']=str(ROOT/'datasets/cache')
+ from lerobot.common.datasets.lerobot_dataset import LeRobotDataset
+ ds=LeRobotDataset('local/piper_sg100_carrot',root=BASE/'lerobot',download_videos=False,delta_timestamps={'action':[i/24 for i in range(50)]})
+ assert ds.num_episodes==6 and len(ds)==6840
+ for ep in range(6):
+  row=ds[ep*1140+480];assert int(row['episode_index'])==ep and tuple(row['action'].shape)==(50,14)
+  p=BASE/'raw'/f'episode_{ep:06d}';m=json.loads((p/'manifest.json').read_text())
+  with h5py.File(p/m['hdf5'],'r') as f:
+   np.testing.assert_array_equal(row['observation.state'].numpy(),f['observations/qpos'][480].astype(np.float32))
+   np.testing.assert_array_equal(row['action'][0].numpy(),f['action'][480].astype(np.float32))
+   for cam in m['camera_names']:
+    rgb=np.rint(row['observation.images.'+cam].numpy().transpose(1,2,0)*255).astype(np.uint8)
+    np.testing.assert_array_equal(rgb,f['observations/images/'+cam][480])
+   rgb=f['observations/images/cam_right_wrist'][480].astype(float)
+   green=(rgb[:,:,1]>1.3*rgb[:,:,0])&(rgb[:,:,1]>1.3*rgb[:,:,2])&(rgb[:,:,1]>70)
+   assert green.sum()>50;results[ep]['green_leaf_pixels_in_grasp_wrist']=int(green.sum())
+ del ds;gc.collect();clear_cache(cache,BASE/'lerobot')
+ registry=json.loads((BASE/'registry.json').read_text());registry.pop('previous_version_raw',None);registry['previous_version_deleted_as_requested']=True;write(BASE/'registry.json',registry)
+ batch=json.loads((BASE/'batch_000001_000005.json').read_text());batch.pop('original_episode_preserved',None);batch.update(original_physics_preserved=True,previous_rgb_version_deleted=True);write(BASE/'batch_000001_000005.json',batch)
+ for name in ['derived_native_archived.json','registry.json']:
+  if (yellow/name).exists():shutil.copy2(yellow/name,VERSION/('yellow_parent_'+name))
+ remaining=sum(x.stat().st_size for x in yellow.rglob('*') if x.is_file())
+ shutil.rmtree(yellow)
+ report=json.loads((VERSION/'revision_report.json').read_text());report.update(original_raw_archive=None,previous_version_deleted_as_requested=True,all_geometry_physics_unchanged=True,all_numeric_datasets_unchanged=True,trace_npz_byte_identical=True,resource_measurements=results,additional_old_artifact_bytes_removed=remaining)
+ write(VERSION/'revision_report.json',report)
+ write(BASE/'final_load_validation.json',{'appearance_version':REVISION,'episodes':6,'transitions':6840,'state_shape':[14],'action_chunk_shape':[50,14],'all_six_current_episodes_loaded':True,'all_numeric_data_unchanged':True,'all_geometry_physics_unchanged':True,'old_yellow_version_deleted':True,'training_run':False,'cleaning_applied':False})
+ (VERSION/'audited.marker').touch();print('GREEN_AUDITED_OLD_VERSION_REMOVED',flush=True)
+
 def main():
- ap=argparse.ArgumentParser();ap.add_argument('--preview',action='store_true');ap.add_argument('--prune-yellow',action='store_true');args=ap.parse_args();os.chdir(ROOT)
+ ap=argparse.ArgumentParser();ap.add_argument('--preview',action='store_true');ap.add_argument('--prune-yellow',action='store_true');ap.add_argument('--audit-published',action='store_true');args=ap.parse_args();os.chdir(ROOT)
  VERSION.mkdir(parents=True,exist_ok=True)
+ if args.audit_published:audit_published_and_remove_old();return
  if args.prune_yellow:prune_yellow_when_validated();return
  if args.preview:
   p=prepare(1);run('isaac/export_expert.py',p,'--preview-frame',480,'--samples',16);print('GREEN_PREVIEW_READY',str(p),flush=True);return

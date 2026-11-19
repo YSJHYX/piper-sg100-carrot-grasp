@@ -35,3 +35,10 @@ The user subsequently requested removal of the old yellow version. The concurren
 records parent/new hashes, and anchors directory descriptors to stay safe during renames.
 Old scene metadata remains until the final geometry audit; old-version files are then
 removed. Six physical episodes remain, with their numerical data unchanged.
+
+After publication and six parent-HDF5 cleanup records, run `--audit-published` in the
+LeRobot export environment. It verifies stored scene geometry/physics, all numerical
+datasets and original trace files, loads all six current episodes, checks green grasp
+frames against raw images, then removes the remaining superseded yellow artifacts.
+It writes final resource measurements and `audited.marker`; derived Arrow caches are
+removed after this check.
