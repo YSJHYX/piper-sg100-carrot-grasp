@@ -8,8 +8,10 @@ def main():
     m=json.loads((args.input/'manifest.json').read_text());N=m['transitions'];t=np.load(args.input/'trace.npz')
     if not m['sensor_complete']:raise RuntimeError('Sensor export incomplete')
     report={'transitions':N,'observations':N+1,'physics_steps':N*10,'camera_frames':{},'cleaning_applied':False}
-    with h5py.File(args.input/'episode_000000.hdf5','r') as f:
+    with h5py.File(args.input/m.get('hdf5',f"episode_{m.get('episode_index',0):06d}.hdf5"),'r') as f:
         assert f.attrs['complete']
+        assert int(f.attrs['episode_index'])==int(m['episode_index'])
+        assert np.all(f['episode_index'][:]==int(m['episode_index']))
         assert f['observations/qpos'].shape==f['action'].shape==(N,14)
         np.testing.assert_allclose(f['timestamp'][:],np.arange(N)/24,atol=1e-12)
         for key in ['qpos','qvel','command','actuator_effort','projected_joint_force','positions','quaternions']:

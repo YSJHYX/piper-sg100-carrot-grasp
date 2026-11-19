@@ -15,10 +15,11 @@ def closure_from_hand(q):
     return best[1]
 
 class EpisodeCapture:
-    def __init__(self,env,bodies,paths,output,seed):
+    def __init__(self,env,bodies,paths,output,seed,episode_index=0):
         self.env,self.bodies,self.paths,self.output=env,bodies,paths,Path(output)
         self.sides=('left','right');self.names={s:list(env._art[s].dof_names) for s in self.sides}
         self.observations=[];self.actions=[];self.micro=[];self.utc=datetime.datetime.now(datetime.timezone.utc).isoformat()
+        self.episode_index=episode_index
         self.seed=seed;self.tick_index=0;self.start_wall=time.monotonic_ns()
         self.last_phase='initial'
         self.collision_bounds=self._collision_bounds()
@@ -98,16 +99,16 @@ class EpisodeCapture:
         arrays['hand_qpos']=arrays['qpos'][:,[right_offset+idx[j] for j in JOINTS]]
         arrays['actions14']=np.stack([r['action14'] for r in acts]);arrays['commanded_qpos']=np.stack([r['command'] for r in acts])
         np.savez_compressed(out/'trace.npz',**arrays)
-        h5path=out/'episode_000000.hdf5'
+        h5path=out/f'episode_{self.episode_index:06d}.hdf5'
         with h5py.File(h5path,'w') as f:
-            f.attrs.update(sim=True,compress=False,fps=24.,episode_index=0,complete=False,
+            f.attrs.update(sim=True,compress=False,fps=24.,episode_index=self.episode_index,complete=False,
                            task='Pick up the carrot with the right gripper and place it inside the basket.')
             f.create_dataset('observations/qpos',data=arrays['state14'][:-1])
             f.create_dataset('action',data=arrays['actions14'])
             f.create_dataset('timestamp',data=arrays['sim_time'][:-1])
             f.create_dataset('frame_index',data=np.arange(n,dtype=np.int64))
             f.create_dataset('task_index',data=np.zeros(n,dtype=np.int64))
-            f.create_dataset('episode_index',data=np.zeros(n,dtype=np.int64))
+            f.create_dataset('episode_index',data=np.full(n,self.episode_index,dtype=np.int64))
             f.create_dataset('task_control_valid',data=arrays['claw_mode'][:-1])
             for k in ['qpos','qvel','command','actuator_effort','projected_joint_force','positions','quaternions','sim_time','wall_time_ns']:
                 f.create_dataset('raw/observations/'+k,data=arrays[k],compression='lzf')
@@ -121,7 +122,7 @@ class EpisodeCapture:
             f.create_dataset('terminal/state14',data=arrays['state14'][-1])
         try:commit=subprocess.check_output(['git','rev-parse','HEAD'],cwd=out.parents[1],text=True).strip()
         except Exception:commit='working-tree'
-        manifest={'episode_index':0,'seed':self.seed,'utc_start':self.utc,'control_hz':24,'physics_hz':240,
+        manifest={'episode_index':self.episode_index,'hdf5':h5path.name,'seed':self.seed,'utc_start':self.utc,'control_hz':24,'physics_hz':240,
                   'transitions':n,'observations':n+1,'timing':'observation s_t before action u_t, then 10 physics steps to s_t+1',
                   'task':'Pick up the carrot with the right gripper and place it inside the basket.',
                   'numeric_complete':complete,'sensor_complete':False,'git_commit':commit,

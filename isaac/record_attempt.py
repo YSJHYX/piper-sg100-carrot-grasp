@@ -13,6 +13,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--output', type=Path, default=ROOT / 'outputs/review_attempt')
     ap.add_argument('--expert',action='store_true')
+    ap.add_argument('--episode-index',type=int,default=0)
     ap.add_argument('--randomize',action=argparse.BooleanOptionalAction,default=True)
     ap.add_argument('--seed',type=int,default=None)
     args = ap.parse_args()
@@ -38,7 +39,7 @@ def main():
         logger=None
         if args.expert:
             from isaac.episode_capture import EpisodeCapture
-            logger=EpisodeCapture(env,bodies,paths,args.output,args.seed)
+            logger=EpisodeCapture(env,bodies,paths,args.output,args.seed,args.episode_index)
         diagnostics = []
         phase = 'initial'
         def capture():

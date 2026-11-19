@@ -11,7 +11,11 @@ def main():
     ap.add_argument('--samples',type=int,default=4)
     ap.add_argument('--preview-frame',type=int,default=None);args=ap.parse_args()
     if args.samples<1:ap.error('Positive sample count required')
+    import fcntl
+    export_lock=(args.input/'.sensor_export.lock').open('a')
+    fcntl.flock(export_lock,fcntl.LOCK_EX)
     t=np.load(args.input/'trace.npz');m=json.loads((args.input/'manifest.json').read_text())
+    episode_id=f"episode_{int(m.get('episode_index',0)):06d}"
     cfg=json.loads((args.input/'scene_config.json').read_text());N=m['transitions'];W,H=640,480
     if len(t['positions'])!=N+1:raise RuntimeError('Missing terminal observation')
     from isaacsim import SimulationApp
@@ -48,7 +52,7 @@ def main():
         fov={'cam_high':specs['head']['horizontal_fov_deg'],'cam_low':65.,
              'cam_left_wrist':specs['wrist_left']['horizontal_fov_deg'],
              'cam_right_wrist':specs['wrist_right']['horizontal_fov_deg']}
-        hf=h5py.File(args.input/'episode_000000.hdf5','r+')
+        hf=h5py.File(args.input/m.get('hdf5',episode_id+'.hdf5'),'r+')
         # An interrupted sensor pass can restart without changing any numeric data.
         for group in ['observations/images','observations/depth','calibration','terminal/images','terminal/depth','sensor_frame_sha256','sensor_render_wall_time_ns']:
             if group in hf:del hf[group]
@@ -88,7 +92,7 @@ def main():
         place(0);no_denoiser()
         for _ in range(2):rep.orchestrator.step(rt_subframes=1,pause_timeline=True)
         font=ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',18)
-        writer=imageio.get_writer(str(args.input/('rig_preview.mp4' if args.preview_frame is not None else 'expert_000000.mp4')),fps=24,codec='libx264',quality=7,
+        writer=imageio.get_writer(str(args.input/('rig_preview.mp4' if args.preview_frame is not None else f"expert_{m['episode_index']:06d}.mp4")),fps=24,codec='libx264',quality=7,
                                   macro_block_size=16,ffmpeg_params=['-movflags','+faststart'])
         render_wall=[];phase_saved=set();image_valid=np.zeros((N+1,4),dtype=bool)
         indices=[args.preview_frame] if args.preview_frame is not None else range(N+1)
@@ -109,7 +113,7 @@ def main():
             render_wall.append(time.time_ns())
             canvas=Image.new('RGB',(1280,1024),(18,23,30));d=ImageDraw.Draw(canvas)
             phase=str(t['phases'][i]);q=np.degrees(t['hand_qpos'][i])
-            d.text((12,5),'Expert episode 000000 | PiperX + SG100 | actual physics-state replay',font=font,fill='white')
+            d.text((12,5),f'Expert {episode_id} | PiperX + SG100 | actual physics-state replay',font=font,fill='white')
             d.text((12,30),f'{i/24:.2f}s | {phase} | J1 {q[0]:.1f} J4 {q[3]:.1f} J9 {q[8]:.1f} | tray success: {m["result"].get("task_success",False)}',font=font,fill=(130,210,255))
             for c,im in enumerate(rgb_images):
                 xy=((c%2)*640,64+(c//2)*480);canvas.paste(Image.fromarray(im),xy)
@@ -127,7 +131,7 @@ def main():
         m['sensor_complete']=True;m['camera_names']=list(CAMERAS);m['native_resolution']=[W,H]
         m['rgb_frames_per_camera']=N;m['terminal_rgb_per_camera']=1;m['depth_frames_per_camera']=N
         m['rgb_provenance']='Every s_t replayed exactly once with physics removed; lossless RGB/depth, no striding, extrinsics from recorded flange poses'
-        m['sensor_samples_per_pixel']=args.samples;m['hdf5']='episode_000000.hdf5';m['human_video']='expert_000000.mp4'
+        m['sensor_samples_per_pixel']=args.samples;m['hdf5']=episode_id+'.hdf5';m['human_video']=f"expert_{m['episode_index']:06d}.mp4"
         (args.input/'manifest.json').write_text(json.dumps(m,indent=2)+'\n')
         print('EXPERT_SENSORS_DONE',N,'aligned transitions, four cameras plus terminal',flush=True)
     except Exception:

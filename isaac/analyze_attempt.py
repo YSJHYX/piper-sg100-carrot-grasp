@@ -10,6 +10,9 @@ def main():
     ap=argparse.ArgumentParser()
     ap.add_argument('--input',type=Path,default=Path(__file__).resolve().parents[1]/'outputs/review_attempt')
     args=ap.parse_args()
+    import fcntl
+    export_lock=(args.input/'.sensor_export.lock').open('a')
+    fcntl.flock(export_lock,fcntl.LOCK_EX)
     t=np.load(args.input/'trace.npz')
     report=json.loads((args.input/'result.json').read_text())
     stage=Usd.Stage.Open(str(args.input/'scene.usdc'))
@@ -50,7 +53,7 @@ def main():
         manifest=json.loads(manifestpath.read_text());manifest['result']=report
         (args.input/'manifest.json').write_text(json.dumps(manifest,indent=2)+'\n')
         import h5py
-        with h5py.File(args.input/'episode_000000.hdf5','r+') as f:
+        with h5py.File(args.input/manifest.get('hdf5',f"episode_{manifest.get('episode_index',0):06d}.hdf5"),'r+') as f:
             if 'analysis/inside_tray' in f:del f['analysis/inside_tray']
             f.create_dataset('analysis/inside_tray',data=inside)
             f['analysis'].attrs['method']='actual vertices, 8mm walls, 2mm contact tolerance; online raw flags preserved'
