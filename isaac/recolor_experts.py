@@ -149,9 +149,54 @@ def finalize(paths):
  write(VERSION/'revision_report.json',{'complete':True,'appearance_version':REVISION,'episodes':records,'original_raw_archive':str(yellow/'raw'),'physics_resampled':False,'training_run':False,'cleaning_applied':False})
  (VERSION/'complete.marker').touch();print('GREEN_REVISION_PUBLISHED',flush=True)
 
+def prune_yellow_when_validated():
+ """Honor requested cleanup only after both new raw/native validation pass."""
+ auditfile=VERSION/'deleted_yellow_hdf5.json'
+ audit=json.loads(auditfile.read_text()) if auditfile.exists() else []
+ done={r['episode_index'] for r in audit}
+ while len(done)<6:
+  progress=VERSION/'progress.json'
+  try:ready=json.loads(progress.read_text()).get('validated_episodes',[]) if progress.exists() else []
+  except ValueError:time.sleep(3);continue
+  for ep in ready:
+   if ep in done:continue
+   for root in [VERSION/'raw',BASE/'raw']:
+    new=root/f'episode_{ep:06d}'
+    try:m=json.loads((new/'manifest.json').read_text())
+    except (OSError,ValueError):continue
+    if m.get('appearance_version')!=REVISION:continue
+    if not (new/'validation.json').exists() or not (new/'lerobot_validation.json').exists():continue
+    assert numeric_digest(new/m['hdf5'])==m['numeric_digest_sha256']
+    newsha=filehash(new/m['hdf5']);parent=m['parent_hdf5_sha256']
+    for oldroot in [BASE/'raw',BASE/'appearance_versions/yellow_v1/raw']:
+     olddir=oldroot/f'episode_{ep:06d}'
+     try:directory=os.open(olddir,os.O_RDONLY|os.O_DIRECTORY)
+     except FileNotFoundError:continue
+     try:
+      with os.fdopen(os.open('manifest.json',os.O_RDONLY,dir_fd=directory)) as f:oldmeta=json.load(f)
+      if oldmeta.get('appearance_version')==REVISION:continue
+      name=oldmeta.get('hdf5',f'episode_{ep:06d}.hdf5')
+      try:fd=os.open(name,os.O_RDONLY,dir_fd=directory)
+      except FileNotFoundError:continue
+      h=hashlib.sha256()
+      with os.fdopen(fd,'rb') as f:
+       stat=os.fstat(f.fileno())
+       for b in iter(lambda:f.read(16*1024*1024),b''):h.update(b)
+      assert h.hexdigest()==parent,'Refuse to delete a different file'
+      # Directory FD anchors the OLD inode even while publication renames folders.
+      os.unlink(name,dir_fd=directory)
+      audit.append({'episode_index':ep,'deleted_old_hdf5_sha256':parent,'deleted_bytes':stat.st_size,'verified_new_hdf5_sha256':newsha,'numeric_digest_sha256':m['numeric_digest_sha256']})
+      tmp=auditfile.with_suffix('.tmp');write(tmp,audit);tmp.replace(auditfile);done.add(ep)
+      print('OLD_YELLOW_HDF5_REMOVED',ep,stat.st_size,flush=True);break
+     finally:os.close(directory)
+    break
+  if len(done)<6:time.sleep(10)
+ print('SIX_OLD_YELLOW_HDF5_REMOVED',flush=True)
+
 def main():
- ap=argparse.ArgumentParser();ap.add_argument('--preview',action='store_true');args=ap.parse_args();os.chdir(ROOT)
+ ap=argparse.ArgumentParser();ap.add_argument('--preview',action='store_true');ap.add_argument('--prune-yellow',action='store_true');args=ap.parse_args();os.chdir(ROOT)
  VERSION.mkdir(parents=True,exist_ok=True)
+ if args.prune_yellow:prune_yellow_when_validated();return
  if args.preview:
   p=prepare(1);run('isaac/export_expert.py',p,'--preview-frame',480,'--samples',16);print('GREEN_PREVIEW_READY',str(p),flush=True);return
  if (VERSION/'complete.marker').exists():print('Already complete');return
