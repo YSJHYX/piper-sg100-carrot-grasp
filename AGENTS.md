@@ -18,4 +18,5 @@
   `datasets/cache/huggingface_datasets` on the data volume before importing dataset libraries.
 
 - Appearance revisions keep the same six physical episodes. Read registry.json and
-  docs/APPEARANCE_GREEN_V2.md; original yellow RGB hashes belong to yellow_v1/raw.
+  docs/APPEARANCE_GREEN_V2.md. Superseded yellow files were removed at the user's request;
+  their parent hashes remain as audit records, not as an active raw directory.
