@@ -122,7 +122,8 @@ class EpisodeCapture:
             f.create_dataset('terminal/state14',data=arrays['state14'][-1])
         try:commit=subprocess.check_output(['git','rev-parse','HEAD'],cwd=out.parents[1],text=True).strip()
         except Exception:commit='working-tree'
-        manifest={'episode_index':self.episode_index,'hdf5':h5path.name,'seed':self.seed,'utc_start':self.utc,'control_hz':24,'physics_hz':240,
+        from isaac.carrot_appearance import REVISION
+        manifest={'appearance_version':REVISION,'episode_index':self.episode_index,'hdf5':h5path.name,'seed':self.seed,'utc_start':self.utc,'control_hz':24,'physics_hz':240,
                   'transitions':n,'observations':n+1,'timing':'observation s_t before action u_t, then 10 physics steps to s_t+1',
                   'task':'Pick up the carrot with the right gripper and place it inside the basket.',
                   'numeric_complete':complete,'sensor_complete':False,'git_commit':commit,

@@ -23,6 +23,21 @@ class EpisodeGeometryTests(unittest.TestCase):
         R,axis=horizontal_carrot_rotation(v)
         np.testing.assert_allclose(R@axis,[1,0,0],atol=1e-10)
 
+    def test_bounded_yaw_and_explicit_pose(self):
+        cfg={'carrot':{'center_xy_m':[.18,.25],'position_jitter_m':[.025,.025],'yaw_range_deg':[-45,45],'centre_bounds_xy_m':[[.155,.205],[.225,.275]]},'box':{'center_xy_m':[-.1,.25]}}
+        v=np.array([[0,-2,0],[0,2,0],[.01,-1,.01],[-.01,1,-.01]])
+        for yaw in [-45,-18,0,18,45]:
+            row=sample_layout(cfg,True,7,{'carrot_xy_m':[.18,.25],'carrot_yaw_deg':yaw})
+            R,axis=horizontal_carrot_rotation(v,yaw)
+            np.testing.assert_allclose(R@axis,row['carrot_axis_world'],atol=1e-10)
+            self.assertEqual(row['carrot_yaw_deg'],yaw)
+        with self.assertRaises(ValueError):sample_layout(cfg,True,7,{'carrot_xy_m':[.18,.25],'carrot_yaw_deg':46})
+        with self.assertRaises(ValueError):sample_layout(cfg,True,7,{'carrot_xy_m':[-.18,.25],'carrot_yaw_deg':0})
+        for seed in range(100):
+            row=sample_layout(cfg,True,seed)
+            self.assertLessEqual(abs(row['carrot_yaw_deg']),45)
+            self.assertTrue((np.abs(np.array(row['carrot_xy_m'])-[.18,.25])<=[.025,.025]).all())
+
     def test_rotated_empty_bbox_corners_do_not_reject_real_object(self):
         # Correlated y/z vertices lie flat after rotation; empty AABB corners extend below floor.
         v=np.array([[-.08,-.02,-.02],[.08,.02,.02]])

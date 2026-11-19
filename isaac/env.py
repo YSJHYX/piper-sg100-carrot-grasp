@@ -519,15 +519,20 @@ class PiperVLAEnv:
         return g
 
     # ---------- API ----------
-    def reset(self, randomize=False, seed=None):
+    def reset(self, randomize=False, seed=None, pose_override=None):
         rng = np.random.default_rng(seed)
         self._claw_mode = False
         self.sim.stop()
         # 胡萝卜/托盘位姿（stop 状态下直写，play 时重新解析读取）
         from isaac.task_geometry import sample_layout, horizontal_carrot_rotation
-        layout=sample_layout(CFG,randomize,seed)
-        R,axis=horizontal_carrot_rotation(self._carrot_mesh_local.vertices)
+        layout=sample_layout(CFG,randomize,seed,pose_override)
+        R,axis=horizontal_carrot_rotation(self._carrot_mesh_local.vertices,layout['carrot_yaw_deg'])
         z=CFG['table']['top_z_m']+.0005-(self._carrot_mesh_local.vertices@R.T)[:,2].min()
+        world_vertices=self._carrot_mesh_local.vertices@R.T+[*layout['carrot_xy_m'],z]
+        table_c=np.asarray(CFG['table']['center_m'][:2]);table_half=np.asarray(CFG['table']['size_m'][:2])/2
+        lo=world_vertices[:,:2].min(0);hi=world_vertices[:,:2].max(0)
+        if lo[0]<.02 or np.any(lo<table_c-table_half+.02) or np.any(hi>table_c+table_half-.02):
+            raise ValueError('Complete carrot mesh is not safely within right half tabletop')
         self._set_xform(self.carrot_prim,[*layout['carrot_xy_m'],z],self.Rotation.from_matrix(R).as_euler('xyz'))
         self._set_xform(self.tray_prim,[*layout['tray_xy_m'],CFG['table']['top_z_m']+.05],[0,0,0])
         self.episode_parameters={**layout,'carrot_spawn_z_m':float(z),'carrot_rotation':R.tolist(),

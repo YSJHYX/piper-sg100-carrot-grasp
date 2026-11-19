@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "status": "Isaac Sim PhysX grasp-attempt scene. Physical success, dataset collection and pi0.5 training are not yet validated.",
+  "status": "Six green expert episodes validated; bounded XY/yaw collection enabled. pi0.5 training not run.",
   "units": {
     "length": "metre",
     "angle": "radian",
@@ -109,7 +109,7 @@
       0,
       0
     ],
-    "placement": "PCA longitudinal axis aligned to world +X; mesh lower vertex placed 0.5mm above table.",
+    "placement": "PCA axis starts along +X then bounded world-Z yaw; complete mesh remains on right half table; 0.5mm initial table clearance.",
     "future_physics": {
       "mass_kg": 0.08,
       "gravity_m_s2": 9.81,
@@ -117,8 +117,25 @@
       "friction_candidate": 0.8,
       "status": "Runtime mass 0.08 kg, convex hull collision; dynamics need evaluation"
     },
-    "position_jitter_m": 0.015,
-    "yaw_rad": 0.0
+    "position_jitter_m": [
+      0.025,
+      0.025
+    ],
+    "yaw_rad": 0.0,
+    "centre_bounds_xy_m": [
+      [
+        0.155,
+        0.205
+      ],
+      [
+        0.225,
+        0.275
+      ]
+    ],
+    "yaw_range_deg": [
+      -45.0,
+      45.0
+    ]
   },
   "render": {
     "width": 1800,

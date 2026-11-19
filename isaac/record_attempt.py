@@ -14,6 +14,9 @@ def main():
     ap.add_argument('--output', type=Path, default=ROOT / 'outputs/review_attempt')
     ap.add_argument('--expert',action='store_true')
     ap.add_argument('--episode-index',type=int,default=0)
+    ap.add_argument('--carrot-x',type=float,default=None)
+    ap.add_argument('--carrot-y',type=float,default=None)
+    ap.add_argument('--carrot-yaw-deg',type=float,default=None)
     ap.add_argument('--randomize',action=argparse.BooleanOptionalAction,default=True)
     ap.add_argument('--seed',type=int,default=None)
     args = ap.parse_args()
@@ -22,13 +25,17 @@ def main():
         ap.error('Refusing to overwrite an existing raw episode')
     args.output.mkdir(parents=True, exist_ok=True)
     from isaac.env import PiperVLAEnv, CFG
+    values=[args.carrot_x,args.carrot_y,args.carrot_yaw_deg]
+    if any(v is not None for v in values) and not all(v is not None for v in values):ap.error('Supply carrot x, y and yaw together')
+    override={'carrot_xy_m':values[:2],'carrot_yaw_deg':values[2]} if values[0] is not None else None
     env = PiperVLAEnv(render=False)
+    logger=None
     from isaacsim.core.experimental.prims import RigidPrim
     from pxr import UsdPhysics
     from scipy.optimize import least_squares
     exit_code = 0
     try:
-        env.reset(randomize=args.randomize,seed=args.seed)
+        env.reset(randomize=args.randomize,seed=args.seed,pose_override=override)
         from isaacsim.core.simulation_manager import SimulationManager
         engine=SimulationManager.get_active_physics_engine()
         print('PHYSICS_ENGINE',engine,flush=True)
@@ -82,7 +89,12 @@ def main():
                 return np.r_[T[:3,3]-target, (T[:3,:3]-rotation).ravel()*.16]
             sols=[least_squares(residual,np.clip(q,lo+1e-6,hi-1e-6),bounds=(lo,hi),max_nfev=180) for q in seeds]
             sol=min(sols,key=lambda r: np.linalg.norm(r.fun))
-            diagnostics.append({'phase':phase,'ik_error':float(np.linalg.norm(sol.fun)), 'q':sol.x.tolist()})
+            achieved=env._fk_flange('right',sol.x)
+            position_error=float(np.linalg.norm(achieved[:3,3]-target))
+            orientation_error=float(env.Rotation.from_matrix(achieved[:3,:3]@rotation.T).magnitude())
+            diagnostics.append({'phase':phase,'ik_error':float(np.linalg.norm(sol.fun)), 'position_error_m':position_error,'orientation_error_rad':orientation_error,'q':sol.x.tolist()})
+            if position_error>.008 or orientation_error>.10:
+                raise RuntimeError(f'Unreachable IK in {phase}: {position_error:.4f}m, {orientation_error:.4f}rad')
             print('IK',phase,diagnostics[-1],flush=True)
             return sol.x
         tick(24)
@@ -103,19 +115,24 @@ def main():
         fk_errors={name:float(np.linalg.norm(env.tip_position(name)-hp[name][:3,3]))
                    for name in env._hand_views['right']}
         print('HAND_FK_ERRORS',fk_errors,flush=True)
-        # Keep a reachable palm-down orientation for this diagnostic attempt.
-        # Do not force an infeasible 90-degree wrist orientation from old probes.
-        R=T0[:3,:3].copy()
+        # Track actual settled carrot yaw while keeping the proven palm-down tilt.
+        from isaac.task_geometry import horizontal_carrot_rotation
+        _,long_axis=horizontal_carrot_rotation(env._carrot_mesh_local.vertices)
+        cq=np.asarray(env._rb['carrot'].get_world_poses()[1].numpy())[0]
+        axis_world=env.Rotation.from_quat(cq[[1,2,3,0]]).as_matrix()@long_axis
+        grasp_yaw=float(np.arctan2(axis_world[1],axis_world[0]))
+        R0=T0[:3,:3].copy();R=env.Rotation.from_euler('z',grasp_yaw).as_matrix()@R0
+        env.episode_parameters['expert_grasp_yaw_deg']=float(np.rad2deg(grasp_yaw))
+        def pad_offset():
+            armq=env._dof_read('right',env.JNAMES)
+            _,visuals=hand_fk(ROOT/'assets/local/sg100/right',pose(0),env._fk_flange('right',armq)@mount)
+            pads=[m for n,m in visuals if n in ('sg100/index_link3','sg100/thumb_link3')]
+            return np.mean([m.centroid for m in pads],axis=0)-env._fk_flange('right',armq)[:3,3]
+        current_R=env._fk_flange('right',env._dof_read('right',env.JNAMES))[:3,:3]
+        desired_offset=R@current_R.T@pad_offset()
         phase='orient_gripper'
-        move_q(ik(np.asarray(env.get_obs(render=False)['flange']),R),3.)
-        # Use geometric contact-pad centres, not link origins, for approach placement.
-        from geometry import points
-        armq=env._dof_read('right',env.JNAMES)
-        hp,visuals=hand_fk(ROOT/'assets/local/sg100/right',pose(0),env._fk_flange('right',armq)@mount)
-        pads=[m for n,m in visuals if n in ('sg100/index_link3','sg100/thumb_link3')]
-        centre=np.mean([m.centroid for m in pads],axis=0)
-        flange=env._fk_flange('right',armq)[:3,3]
-        offset=centre-flange
+        move_q(ik(env.carrot_pos()-desired_offset+[0,0,.12],R),3.)
+        offset=pad_offset()
         carrot=env.carrot_pos().copy()
         phase='approach_carrot'
         target=carrot-offset+[0,0,.12]
@@ -156,8 +173,14 @@ def main():
         lifted=bool(c1[2]-c0[2]>.03 and drift<.015)
         phase='transfer_to_tray'
         tray=env._wpos(env.tray_prim)
+        goal=tray+[0,0,.10]
         held_offset=env.carrot_pos()-env.get_obs(render=False)['flange']
-        move_q(ik(tray+[0,0,.10]-held_offset,R),4.)
+        current_R=env._fk_flange('right',env._dof_read('right',env.JNAMES))[:3,:3]
+        rotated_offset=R0@current_R.T@held_offset
+        move_q(ik(goal-rotated_offset,R0),3.)
+        # Live object feedback corrects any held-object rolling without adding frames.
+        held_offset=env.carrot_pos()-env.get_obs(render=False)['flange']
+        move_q(ik(goal-held_offset,R0),1.)
         phase='release'
         transition(pose(0),2.)
         phase='return_home_with_frozen_J1_J9'
@@ -178,8 +201,13 @@ def main():
         if logger is not None:logger.save(report)
         (args.output/'result.json').write_text(json.dumps(report,indent=2))
         print('ATTEMPT_DONE',json.dumps(report),flush=True)
-    except Exception:
+    except Exception as error:
         exit_code = 1
+        failure={'task_success':False,'numeric_capture_failed':True,'phase':locals().get('phase','initialization'),'error':str(error),'episode_parameters':getattr(env,'episode_parameters',{})}
+        if logger is not None and logger.actions:
+            try:logger.save(failure,complete=False)
+            except Exception as save_error:failure['partial_save_error']=str(save_error)
+        (args.output/'result.json').write_text(json.dumps(failure,indent=2))
         import traceback
         traceback.print_exc()
         raise
