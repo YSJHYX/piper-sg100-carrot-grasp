@@ -7,7 +7,6 @@ ROOT=Path(__file__).resolve().parents[1];os.chdir(ROOT)
 import sys
 sys.path.insert(0,str(ROOT))
 PY='/root/autodl-tmp/env_isaaclab/bin/python'
-EXPORT='/root/autodl-tmp/carrot-export-tools/venv/bin/python'
 BASE=ROOT/'datasets/piper_sg100'
 STATUS=BASE/'batch_000006_000019.json'
 PLAN=BASE/'collection_plan_000006_000019.json'
@@ -141,37 +140,38 @@ def finalize_raw(p):
     return p,m,sha
 
 def baseline_hashes():
-    path=BASE/'preserved_000000_000005_before20.json'
+    path=BASE/'preserved_000000_000005_before20_raw.json'
     if path.exists():return json.loads(path.read_text())
     rows=[]
     for ep in range(6):
-        p=BASE/'raw'/f'episode_{ep:06d}';m=json.loads((p/'manifest.json').read_text());parquet=BASE/'lerobot/data/chunk-000'/f'episode_{ep:06d}.parquet';h=hashlib.sha256()
-        with parquet.open('rb') as f:
-            for b in iter(lambda:f.read(16*1024*1024),b''):h.update(b)
-        rows.append({'episode_index':ep,'hdf5_sha256':(p/'hdf5.sha256').read_text().split()[0],'parquet_sha256':h.hexdigest()})
+        p=BASE/'raw'/f'episode_{ep:06d}';m=json.loads((p/'manifest.json').read_text());h=hashlib.sha256()
+        with (p/m['hdf5']).open('rb') as f:
+            for block in iter(lambda:f.read(16*1024*1024),b''):h.update(block)
+        assert h.hexdigest()==(p/'hdf5.sha256').read_text().split()[0]
+        rows.append({'episode_index':ep,'hdf5_sha256':h.hexdigest()})
     write(path,rows);return rows
 
-def training_protocol(plan):
-    registry=json.loads((BASE/'registry.json').read_text());val=plan['suggested_validation_episode_indices'];clips=[];offset=0
-    for row in registry['episodes']:
-        ep=row['episode_index'];p=BASE/row['raw_path'];m=json.loads((p/'manifest.json').read_text())
-        with h5py.File(p/m['hdf5'],'r') as f:
-            mode=f['raw/actions/claw_mode'][:].astype(bool)
-            np.testing.assert_array_equal(mode,f['task_control_valid'][:])
-            valid=np.flatnonzero(np.convolve(mode.astype(int),np.ones(50,dtype=int),'valid')==50)
-        clips.append({'episode_index':ep,'split':'validation' if ep in val else 'train','native_global_frame_start':offset,'eligible_50_step_chunk_starts_local':valid.tolist(),'all_raw_frames_retained':True});offset+=m['transitions']
-    write(BASE/'training_window_plan.json',{'applied_to_dataset':False,'action_horizon':50,'train_episodes':[r['episode_index'] for r in registry['episodes'] if r['episode_index'] not in val],'validation_episodes':val,'clips':clips,'deployment_contract':'deterministic claw conversion before policy, joint-target execution adapter for right 6+closure, frozen return then deterministic restoration; do not feed joint targets into Cartesian env.step'})
+def raw_handoff_protocol(plan):
+    cleaning=ROOT.parent/'piper-pi05-data-cleaning'
+    try:commit=subprocess.check_output(['git','-C',str(cleaning),'rev-parse','HEAD'],text=True).strip()
+    except subprocess.CalledProcessError:commit='unknown'
+    registry=json.loads((BASE/'registry.json').read_text());rows=[]
+    for item in registry['episodes']:
+        p=BASE/item['raw_path'];m=json.loads((p/'manifest.json').read_text())
+        rows.append({'episode_index':item['episode_index'],'hdf5':str(p/m['hdf5']),'sha256':(p/'hdf5.sha256').read_text().split()[0],'transitions':m['transitions']})
+    write(BASE/'raw_cleaning_handoff.json',{'raw_only':True,'raw_cleaning_applied':False,'lerobot_exported':False,'training_run':False,'policy_evaluated':False,'cleaning_project':str(cleaning),'cleaning_project_commit_reviewed':commit,'preset':'piper-sg100','input_schema':'four 640x480 RGB/depth, actual/commanded 38DOF, derived14D,24Hz/240Hz,phase/mode,calibration and terminal','suggested_later_audit_command':f'robot-data audit --preset piper-sg100 --raw {BASE/"raw"} --output {BASE/"audit-after-collection"} --val-episodes 4','not_executed_here':True,'one_dimensional_gripper_training_note':'Later cleaning/training must select claw-mode-compatible 50-action windows; preserve raw conversion/restoration data. Joint targets need an executor adapter, not Cartesian env.step.','episodes':rows,'pose_plan':PLAN.name})
     rng=np.random.default_rng(20270000);scenarios=[]
     for i in range(8):
         xy=rng.uniform([.155,.225],[.205,.275]);angle=[-42.,-20.,20.,42.][i%4]
         scenarios.append({'seed':20270000+i,'carrot_xy_m':xy.tolist(),'carrot_yaw_deg':angle})
-    write(BASE/'unseen_pose_evaluation_plan.json',{'model_evaluated':False,'expert_demonstration_success_is_not_model_success':True,'requires_no_additional_training_demonstrations':True,'scenarios':scenarios})
+    write(BASE/'unseen_pose_evaluation_plan.json',{'model_evaluated':False,'requires_no_additional_training_demonstrations':True,'scenarios':scenarios})
 
 def main():
     ap=argparse.ArgumentParser();ap.add_argument('--target-count',type=int,required=True);ap.add_argument('--plan-only',action='store_true');ap.add_argument('--numeric-only',action='store_true');args=ap.parse_args()
     if args.target_count!=20:ap.error('This reviewed coverage plan targets 20 total episodes')
-    plan=make_plan();original=baseline_hashes()
+    plan=make_plan()
     if args.plan_only:print(json.dumps(plan,indent=2));return
+    original=None if args.numeric_only else baseline_hashes()
     with cf.ThreadPoolExecutor(max_workers=2) as pool:
         jobs=[pool.submit(numeric,c) for c in plan['new_scenarios']];paths=[f.result() for f in jobs]
     write(BASE/'numeric_ready_000006_000019.json',{'complete':True,'paths':[str(p) for p in paths],'plan':plan})
@@ -180,16 +180,16 @@ def main():
     with cf.ThreadPoolExecutor(max_workers=3) as pool:
         jobs=[pool.submit(sensors,p) for p in paths]
         for ep,job in zip(range(6,20),jobs):
-            p=job.result();run('isaac/convert_expert_lerobot.py',p,'--output',BASE/'lerobot','--prune-cache',python=EXPORT)
+            p=job.result()
             p,m,sha=finalize_raw(p)
             registry=json.loads((BASE/'registry.json').read_text());items={r['episode_index']:r for r in registry['episodes']}
-            items[ep]={'episode_index':ep,'id':f'episode_{ep:06d}','expert':True,'task_success':True,'seed':m['seed'],'raw_path':f'raw/episode_{ep:06d}','lerobot_path':'lerobot','control_hz':24,'physics_hz':240,'transitions':m['transitions'],'terminal_observations':1,'cleaning_applied':False,'appearance_version':m['appearance_version'],'raw_validation_passed':True,'lerobot_loader_validation_passed':True,'expert_quality_passed':True,'hdf5_sha256':sha,'initial_carrot_xy_m':m['scene_parameters']['carrot_xy_m'],'initial_carrot_yaw_deg':m['scene_parameters']['carrot_yaw_deg']}
+            items[ep]={'episode_index':ep,'id':f'episode_{ep:06d}','expert':True,'task_success':True,'seed':m['seed'],'raw_path':f'raw/episode_{ep:06d}','control_hz':24,'physics_hz':240,'transitions':m['transitions'],'terminal_observations':1,'cleaning_applied':False,'appearance_version':m['appearance_version'],'raw_validation_passed':True,'training_export_deferred':True,'expert_quality_passed':True,'hdf5_sha256':sha,'initial_carrot_xy_m':m['scene_parameters']['carrot_xy_m'],'initial_carrot_yaw_deg':m['scene_parameters']['carrot_yaw_deg']}
             registry['episodes']=[items[i] for i in sorted(items)];write(BASE/'registry.json',registry)
-            accepted.append(items[ep]);write(STATUS,{'complete':len(accepted)==14,'target_total':20,'new_accepted':accepted,'total_episodes':len(items),'cleaning_applied':False,'training_run':False,'policy_evaluated':False});print('ACCEPTED_EXPERT',ep,flush=True)
+            accepted.append(items[ep]);write(STATUS,{'complete':len(accepted)==14,'target_total':20,'new_accepted':accepted,'total_episodes':len(items),'cleaning_applied':False,'training_run':False,'policy_evaluated':False,'raw_only':True,'lerobot_exported':False});print('ACCEPTED_EXPERT',ep,flush=True)
     for row in original:
-        ep=row['episode_index'];p=BASE/'raw'/f'episode_{ep:06d}';assert (p/'hdf5.sha256').read_text().split()[0]==row['hdf5_sha256'];h=hashlib.sha256()
-        with (BASE/'lerobot/data/chunk-000'/f'episode_{ep:06d}.parquet').open('rb') as f:
-            for b in iter(lambda:f.read(16*1024*1024),b''):h.update(b)
-        assert h.hexdigest()==row['parquet_sha256']
-    training_protocol(plan);(BASE/'collection20_complete.marker').touch();print('TWENTY_EXPERTS_COMPLETE',flush=True)
+        ep=row['episode_index'];p=BASE/'raw'/f'episode_{ep:06d}';m=json.loads((p/'manifest.json').read_text());h=hashlib.sha256()
+        with (p/m['hdf5']).open('rb') as f:
+            for block in iter(lambda:f.read(16*1024*1024),b''):h.update(block)
+        assert h.hexdigest()==row['hdf5_sha256']
+    raw_handoff_protocol(plan);(BASE/'collection20_complete.marker').touch();print('TWENTY_RAW_EXPERTS_COMPLETE',flush=True)
 if __name__=='__main__':main()

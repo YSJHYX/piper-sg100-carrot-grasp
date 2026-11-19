@@ -20,3 +20,7 @@
 - Appearance revisions keep the same six physical episodes. Read registry.json and
   docs/APPEARANCE_GREEN_V2.md. Superseded yellow files were removed at the user's request;
   their parent hashes remain as audit records, not as an active raw directory.
+
+- Current user workflow is RAW COLLECTION ONLY. Do not generate LeRobot duplicates
+  during capture. Cleaning, split/window selection and training export belong to
+  /root/autodl-tmp/piper-pi05-data-cleaning after collection is complete.

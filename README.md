@@ -1,7 +1,7 @@
 # PiperX + SG100 胡萝卜抓放仿真
 
 目标：右侧 PiperX 配 SG100 夹爪形态，抓取胡萝卜放入托盘并回位。左臂停泊。
-已记录6条成功的仿真专家轨迹，保留完整原始数据，并提供OpenPI固定版本的LeRobot转换。π0.5训练尚未开始。
+已记录6条成功的仿真专家轨迹，保留完整原始数据，训练格式转换由独立的piper-pi05-data-cleaning项目负责。π0.5训练尚未开始。
 
 本次场景、数据字段、频率和复现命令见 [第一条专家轨迹](docs/EXPERT_000000.md)。
 追加五条的采集、核验和归档流程见 [批量采集](docs/EXPERT_BATCH_000001_000005.md)。
@@ -69,3 +69,5 @@ $ENV_PYTHON isaac/render_attempt.py --stride 3 --samples 8
 本次检查和剩余问题见 `docs/REVIEW_20261119.md`；资产见 `docs/ASSETS.md`。
 
 胡萝卜绿色叶片与六条数据的外观版本更新见 [外观修正](docs/APPEARANCE_GREEN_V2.md)。
+
+当前追加到20条的有界位置/朝向采集流程见 [COLLECTION20](docs/COLLECTION20.md)。本项目只交付未清洗的完整原始数据。

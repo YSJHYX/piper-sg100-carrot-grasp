@@ -16,8 +16,9 @@ The hand's J1/J4/J9 stay frozen. An IK residual gate rejects unreachable poses.
 The first +/-45 degree runs both succeeded physically. Failed or incomplete runs
 are saved and labelled and are never exported as accepted experts. They do not
 replace difficult planned poses with easier ones. Collection runs all numerical
-captures/quality checks first, then full four-camera rendering and serialized native
-LeRobot appends. Old six raw/native episodes are preserved and native checksummed.
+captures/quality checks first, then full four-camera raw RGB/depth rendering. No LeRobot copy is generated here.
+Old six raw episodes are preserved byte-for-byte. Cleaning and training-format export
+belong to the separate piper-pi05-data-cleaning project.
 
 ```bash
 source isaac/run_env.sh
@@ -35,8 +36,8 @@ right-hand/left-arm separation, finite states, and frozen-joint feedback errors.
 Sensors retain all 1141 states including terminal, with 1140 transitions at24Hz,
 11400 microsteps at240Hz, four640x480 RGB/depth views. No raw cleaning is applied.
 
-A recommended, NOT applied, training plan holds out four whole episodes and lists
-eligible 50-action windows entirely within claw mode. Do not mix hand conversion or
+The collection handoff describes phase/mode fields and a suggested whole-episode
+validation count, but does not apply any cleaning or training split here. Do not mix hand conversion or
 restoration into a one-dimensional gripper action policy. Before inference, a fixed
 lifecycle controller prepares the claw; after the task it returns while frozen then
 restores the hand. The joint-target policy output requires an execution adapter;
@@ -48,3 +49,7 @@ training demonstrations. Expert success is not a policy evaluation. Training,
 normalization, cleaning and policy rollout evaluation remain subsequent work.
 OpenPI also notes that transfer to new robots is not guaranteed:
 https://github.com/Physical-Intelligence/openpi
+
+Workflow confirmed by the user: complete raw HDF5 -> piper-pi05-data-cleaning audit/cleaning
+-> training-format export -> pi0.5. The local preset was read and its input contract
+matches the collector. No cleaning, normalization or export is run during collection.
