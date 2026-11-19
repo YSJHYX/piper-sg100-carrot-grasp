@@ -73,8 +73,10 @@ def main():
             camera('/World/ReplayHand',centre+[.25,.31,.20],centre)
         font=ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',18)
         small=ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',15)
-        rep.settings.set_render_pathtraced(samples_per_pixel=64)
+        rep.settings.set_render_pathtraced(samples_per_pixel=32)
         settings.set('/rtx/pathtracing/optixDenoiser/enabled',False)
+        settings.set('/rtx/pathtracing/optixDenoiser/temporalMode/enabled',False)
+        settings.set('/rtx/pathtracing/optixDenoiser/AOV',False)
         settings.set('/rtx/post/tvNoise/enabled',False)
         settings.set('/rtx/post/filmGrain/enabled',False)
         print('RENDER_SETTINGS',settings.get('/rtx/rendermode'),settings.get('/rtx/pathtracing/totalSpp'),flush=True)
@@ -89,7 +91,10 @@ def main():
             for i in indices:
                 set_frame(i)
                 app.update()
-                rep.orchestrator.step(rt_subframes=8,pause_timeline=True)
+                settings.set('/rtx/pathtracing/optixDenoiser/enabled',False)
+                settings.set('/rtx/pathtracing/optixDenoiser/temporalMode/enabled',False)
+                settings.set('/rtx/pathtracing/optixDenoiser/AOV',False)
+                rep.orchestrator.step(rt_subframes=1,pause_timeline=True)
                 imgs=[np.asarray(a.get_data())[...,:3] for a in annotators]
                 if any(im.size==0 or im.std()<2 for im in imgs):
                     raise RuntimeError(f'Invalid rendered frame {i}')
