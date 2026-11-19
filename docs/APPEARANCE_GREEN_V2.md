@@ -13,8 +13,10 @@ RGB/depth and camera alignment, checks exact preservation of every non-sensor da
 and rebuilds the OpenPI-pinned LeRobot image dataset. Camera K and every recorded optical
 pose are checked bit-for-bit against the previous version. All phases are retained.
 
-Original yellow raw episodes are retained under
-`datasets/piper_sg100/appearance_versions/yellow_v1/raw` after publication.
+The user requested removal of superseded yellow data. Each original yellow HDF5 is
+removed only after its green raw and native replacements pass validation; parent hashes
+and preservation audits remain. Temporary old scene metadata is used for the final
+geometry audit before the remaining old-version artifacts are removed.
 The old derived LeRobot parquet files are reclaimable duplicates of retained raw content;
 their hashes and metadata are archived, and their content can be rebuilt from the original
 HDF5. Original raw episodes are hash-verified before reclaiming those derived files.

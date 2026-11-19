@@ -1,4 +1,4 @@
-"""Version six experts with green leaf RGB while preserving all physics and old raw data."""
+"""Version six experts with green leaf RGB without re-sampling physics."""
 import argparse,concurrent.futures as cf,gc,hashlib,json,os,shutil,subprocess,time
 from pathlib import Path
 import h5py,numpy as np
@@ -69,10 +69,16 @@ def render(ep):
  if not m.get('sensor_complete'):run('isaac/export_expert.py',p,'--samples',4)
  assert numeric_digest(p/m['hdf5'])==m['numeric_digest_sha256']
  old=BASE/'raw'/f'episode_{ep:06d}'/m['hdf5']
- with h5py.File(old,'r') as a,h5py.File(p/m['hdf5'],'r') as b:
-  for cam in m['camera_names']:
-   for key in ['K','T_world_optical']:
-    np.testing.assert_array_equal(a['calibration/'+cam+'/'+key][:],b['calibration/'+cam+'/'+key][:])
+ if old.exists():
+  with h5py.File(old,'r') as a,h5py.File(p/m['hdf5'],'r') as b:
+   for cam in m['camera_names']:
+    for key in ['K','T_world_optical']:
+     np.testing.assert_array_equal(a['calibration/'+cam+'/'+key][:],b['calibration/'+cam+'/'+key][:])
+ else:
+  audit=json.loads((VERSION/'deleted_yellow_hdf5.json').read_text())
+  proof=next(r for r in audit if r['episode_index']==ep)
+  assert filehash(p/m['hdf5'])==proof['verified_new_hdf5_sha256']
+  assert proof['numeric_digest_sha256']==m['numeric_digest_sha256']
  run('isaac/validate_expert.py',p)
  print('GREEN_RAW_READY',ep,flush=True);return p
 
