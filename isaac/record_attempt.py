@@ -12,7 +12,13 @@ from isaac.gripper import JOINTS, FROZEN, pose
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--output', type=Path, default=ROOT / 'outputs/review_attempt')
+    ap.add_argument('--expert',action='store_true')
+    ap.add_argument('--randomize',action=argparse.BooleanOptionalAction,default=True)
+    ap.add_argument('--seed',type=int,default=None)
     args = ap.parse_args()
+    if args.seed is None:args.seed=int(np.random.SeedSequence().generate_state(1)[0])
+    if args.expert and (args.output/'trace.npz').exists():
+        ap.error('Refusing to overwrite an existing raw episode')
     args.output.mkdir(parents=True, exist_ok=True)
     from isaac.env import PiperVLAEnv, CFG
     env = PiperVLAEnv(render=False)
@@ -21,7 +27,7 @@ def main():
     from scipy.optimize import least_squares
     exit_code = 0
     try:
-        env.reset()
+        env.reset(randomize=args.randomize,seed=args.seed)
         from isaacsim.core.simulation_manager import SimulationManager
         engine=SimulationManager.get_active_physics_engine()
         print('PHYSICS_ENGINE',engine,flush=True)
@@ -29,6 +35,10 @@ def main():
         bodies = RigidPrim(paths)
         env.stage.Flatten().Export(str(args.output / 'scene.usdc'))
         rows, rotations, angles, phases = [], [], [], []
+        logger=None
+        if args.expert:
+            from isaac.episode_capture import EpisodeCapture
+            logger=EpisodeCapture(env,bodies,paths,args.output,args.seed)
         diagnostics = []
         phase = 'initial'
         def capture():
@@ -40,8 +50,12 @@ def main():
             rows.append(p.copy()); rotations.append(q.copy()); angles.append(h.copy()); phases.append(phase)
         def tick(n=1):
             for _ in range(n):
-                for _ in range(10): env.sim.step(render=False)
+                if logger is not None:
+                    logger.tick(phase)
+                else:
+                    for _ in range(10): env.sim.step(render=False)
                 capture()
+        if logger is not None: capture()
         def transition(target, seconds=3.):
             before = dict(zip(JOINTS, env.hand_positions()))
             n = round(seconds * 24)
@@ -141,7 +155,8 @@ def main():
         lifted=bool(c1[2]-c0[2]>.03 and drift<.015)
         phase='transfer_to_tray'
         tray=env._wpos(env.tray_prim)
-        move_q(ik(tray-offset+[0,0,.15],R),4.)
+        held_offset=env.carrot_pos()-env.get_obs(render=False)['flange']
+        move_q(ik(tray+[0,0,.10]-held_offset,R),4.)
         phase='release'
         transition(pose(0),2.)
         phase='return_home_with_frozen_J1_J9'
@@ -158,6 +173,8 @@ def main():
                 'source':'Actual simulated rigid-body poses, physics-only recording; separate static RGB replay'}
         np.savez_compressed(args.output/'trace.npz',paths=np.array(paths),positions=np.array(rows),
                             quaternions=np.array(rotations),hand_qpos=np.array(angles),phases=np.array(phases))
+        report['episode_parameters']=env.episode_parameters
+        if logger is not None:logger.save(report)
         (args.output/'result.json').write_text(json.dumps(report,indent=2))
         print('ATTEMPT_DONE',json.dumps(report),flush=True)
     except Exception:

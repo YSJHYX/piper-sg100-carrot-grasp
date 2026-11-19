@@ -23,20 +23,21 @@
   "box": {
     "asset_type": "Sketchfab CC-BY Storage Tray by Saandy (7e4d5f924ebb48658380fddf47758809)",
     "center_xy_m": [
-      -0.22,
-      0.16
+      -0.1,
+      0.25
     ],
     "size_m": [
       0.26,
       0.3,
       0.09
     ],
-    "note": "open storage tray replacing the cardboard box, per user 2026-11-16",
+    "note": "Shifted +0.12m X and +0.09m Y to clear parked left hand during right-hand release.",
     "future_physics": {
       "mass_kg": 0.3,
       "collision": "static compound: bottom and four walls; open cavity",
       "status": "Runtime static tray; not a movable rigid body"
-    }
+    },
+    "position_randomized": false
   },
   "arms": {
     "layout_note": "Two PiperX units on the tabletop near one long edge; the pair is centred about x=0 and separated by a 0.40 m base-to-base gap. Both face the table interior (+Y).",
@@ -104,18 +105,20 @@
     "base_radius_m": 0.018,
     "tip_radius_m": 0.004,
     "axis_world": [
-      0,
       1,
+      0,
       0
     ],
-    "placement": "translate lowest generated vertex exactly to table.top_z_m",
+    "placement": "PCA longitudinal axis aligned to world +X; mesh lower vertex placed 0.5mm above table.",
     "future_physics": {
       "mass_kg": 0.08,
       "gravity_m_s2": 9.81,
       "collision": "convex hull",
       "friction_candidate": 0.8,
       "status": "Runtime mass 0.08 kg, convex hull collision; dynamics need evaluation"
-    }
+    },
+    "position_jitter_m": 0.015,
+    "yaw_rad": 0.0
   },
   "render": {
     "width": 1800,
@@ -201,14 +204,14 @@
       "name": "右腕相机 wrist_R",
       "parent_frame": "piperx/flange_link",
       "xyz_m": [
-        0.0,
-        -0.24,
-        0.08
+        0.18862091958251623,
+        -0.06689470804639387,
+        0.11710863644461968
       ],
       "rpy_rad": [
-        -0.944,
-        -0.0531,
-        0.0046
+        -1.3316380449483494,
+        -1.4291241860823105,
+        0.6448600881455906
       ],
       "horizontal_fov_deg": 75,
       "resolution_px": [
@@ -238,14 +241,14 @@
       "name": "左腕相机 wrist_L",
       "parent_frame": "mirror(piperx/flange_link)",
       "xyz_m": [
-        0.0,
-        -0.24,
-        0.08
+        -0.25137898677978976,
+        -0.06718172522545975,
+        0.11710391406318611
       ],
       "rpy_rad": [
-        1.7814,
-        0.6278,
-        1.9199
+        -0.5974137156611697,
+        0.8249387697037025,
+        -0.09219583637811835
       ],
       "horizontal_fov_deg": 75,
       "resolution_px": [

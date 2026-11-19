@@ -29,7 +29,31 @@ def main():
     clearance=float(bottom[hold].min()-cfg['table']['top_z_m'])
     report['airborne_bottom_clearance_m']=clearance
     report['lifted']=bool(report['carrot_lift_m']>.03 and clearance>.02 and report.get('hold_relative_drift_m',1)<.015)
-    report['task_success']=bool(report['lifted'] and report['inside_tray'])
+    from task_geometry import tray_containment
+    tray=UsdGeom.Xformable(stage.GetPrimAtPath('/World/TrayBody')).ComputeLocalToWorldTransform(Usd.TimeCode.Default())
+    T=np.asarray(tray).T
+    configpath=args.input/'scene_config.json'
+    episodecfg=json.loads(configpath.read_text()) if configpath.exists() else cfg
+    inside=np.array([tray_containment(v,t['positions'][i,ci],R[i],T,episodecfg['box']['size_m'])[0] for i in range(len(R))])
+    held=0
+    for valid in inside[::-1]:
+        if not valid:break
+        held+=1
+    report['inside_tray']=bool(inside[-1])
+    report['success_hold_frames']=held
+    report['task_success']=bool(report['lifted'] and held>=12)
+    report['containment_method']='actual occupied mesh vertices in actual tray frame; no rotated empty-box corners'
+    report['containment_contact_tolerance_m']=.002
+    report['final_tray_bounds']=tray_containment(v,t['positions'][-1,ci],R[-1],T,episodecfg['box']['size_m'])[1]
+    manifestpath=args.input/'manifest.json'
+    if manifestpath.exists():
+        manifest=json.loads(manifestpath.read_text());manifest['result']=report
+        (args.input/'manifest.json').write_text(json.dumps(manifest,indent=2)+'\n')
+        import h5py
+        with h5py.File(args.input/'episode_000000.hdf5','r+') as f:
+            if 'analysis/inside_tray' in f:del f['analysis/inside_tray']
+            f.create_dataset('analysis/inside_tray',data=inside)
+            f['analysis'].attrs['method']='actual vertices, 8mm walls, 2mm contact tolerance; online raw flags preserved'
     report['frozen_joint_max_error_deg']=dict(zip(['J1','J4','J9'],map(float,errors)))
     report['actual_hand_min_deg']=dict(zip([f'J{i}' for i in range(1,12)],map(float,deg.min(axis=0))))
     report['actual_hand_max_deg']=dict(zip([f'J{i}' for i in range(1,12)],map(float,deg.max(axis=0))))

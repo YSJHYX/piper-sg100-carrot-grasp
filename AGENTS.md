@@ -11,4 +11,5 @@
 - Keep experimental outputs in outputs/ and exclude them from Git. Keep source entry points
   few and documented; remove obsolete alternatives once a replacement is checked.
 - RGB unavailable means None/error, never a silently accepted black training image.
-- Dataset collection and pi0.5 training have not been validated. Do not claim otherwise.
+- Episode 000000 raw capture/export checks are documented in docs/EXPERT_000000.md and its manifests.
+  pi0.5 training has not run. Preserve raw data and do not silently filter phases.

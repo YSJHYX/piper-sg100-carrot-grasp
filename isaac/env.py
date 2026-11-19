@@ -522,19 +522,14 @@ class PiperVLAEnv:
         self._claw_mode = False
         self.sim.stop()
         # 胡萝卜/托盘位姿（stop 状态下直写，play 时重新解析读取）
-        c = CFG['carrot']['center_xy_m']
-        if randomize:
-            cx = c[0] + rng.uniform(-0.05, 0.05)
-            cy = c[1] + rng.uniform(-0.05, 0.05)
-            yaw = rng.uniform(0, 2 * np.pi)
-        else:
-            cx, cy, yaw = c[0], c[1], CFG['carrot'].get('yaw_rad', 1.5708)
-        z = CFG['table']['top_z_m'] + 0.03
-        self._set_xform(self.carrot_prim, [cx, cy, z], [np.pi / 2, 0, yaw - np.pi / 2])
-        b = CFG['box']['center_xy_m']
-        tx = b[0] + (rng.uniform(-0.02, 0.02) if randomize else 0)
-        ty = b[1] + (rng.uniform(-0.02, 0.02) if randomize else 0)
-        self._set_xform(self.tray_prim, [tx, ty, CFG['table']['top_z_m'] + 0.05], [0, 0, 0])
+        from isaac.task_geometry import sample_layout, horizontal_carrot_rotation
+        layout=sample_layout(CFG,randomize,seed)
+        R,axis=horizontal_carrot_rotation(self._carrot_mesh_local.vertices)
+        z=CFG['table']['top_z_m']+.0005-(self._carrot_mesh_local.vertices@R.T)[:,2].min()
+        self._set_xform(self.carrot_prim,[*layout['carrot_xy_m'],z],self.Rotation.from_matrix(R).as_euler('xyz'))
+        self._set_xform(self.tray_prim,[*layout['tray_xy_m'],CFG['table']['top_z_m']+.05],[0,0,0])
+        self.episode_parameters={**layout,'carrot_spawn_z_m':float(z),'carrot_rotation':R.tolist(),
+                                 'carrot_axis_local':axis.tolist()}
         self.sim.play()
         self._init_views()   # tensor 视图（stop/play 后重建）
         for side in ('right', 'left'):
@@ -601,21 +596,15 @@ class PiperVLAEnv:
         return np.asarray(self._rb['carrot'].get_world_poses()[0].numpy())[0].copy()
 
     def success(self):
-        # Check all carrot AABB corners against the actual tray pose and cavity.
+        # Check occupied mesh vertices against the actual cavity with contact tolerance.
         pos, quat = self._rb['carrot'].get_world_poses()
         cp = np.asarray(pos.numpy())[0]
         q = np.asarray(quat.numpy())[0]
         R = self.Rotation.from_quat(q[[1, 2, 3, 0]]).as_matrix()
-        bounds = self._carrot_mesh_local.bounds
-        import itertools
-        corners = np.array(list(itertools.product(*zip(bounds[0], bounds[1]))))
-        world = corners @ R.T + cp
-        T = self._wpos_mat(self.tray_prim)
-        local = (world - T[:3, 3]) @ T[:3, :3]
-        half = np.asarray(self.tray_size) / 2
-        return bool(np.all(np.abs(local[:, :2]) < half[:2] - .009)
-                    and local[:, 2].min() >= -half[2] + .004
-                    and local[:, 2].max() < half[2])
+        from isaac.task_geometry import tray_containment
+        inside,_=tray_containment(self._carrot_mesh_local.vertices,cp,R,
+                                  self._wpos_mat(self.tray_prim),self.tray_size)
+        return inside
 
     def close(self, exit_code=0):
         self.app.close(exit_code=exit_code)

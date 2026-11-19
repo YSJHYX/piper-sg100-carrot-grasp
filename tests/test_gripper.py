@@ -52,7 +52,7 @@ class GripperTests(unittest.TestCase):
         class RB:
             xyz=[.5,.6,.77]
             def get_world_poses(self): return Array([self.xyz]), Array([[1,0,0,0]])
-        class Mesh: bounds=np.array([[-.01,-.03,-.01],[.01,.03,.01]])
+        class Mesh: vertices=np.array([[-.01,-.03,-.01],[.01,.03,.01]])
         env=object.__new__(PiperVLAEnv)
         rb=RB(); env._rb={'carrot':rb}; env._carrot_mesh_local=Mesh()
         env.Rotation=Rotation; env.tray_prim=None; env.tray_size=[.26,.3,.09]

@@ -2,3 +2,4 @@
 # Keep imageio at the version required by isaacsim-core.
 imageio==2.37.2
 imageio-ffmpeg==0.6.0
+h5py==3.14.0

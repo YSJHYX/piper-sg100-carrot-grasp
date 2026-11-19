@@ -20,3 +20,5 @@ isaac/assets/
 
 outputs/
 *.pyc
+
+datasets/
