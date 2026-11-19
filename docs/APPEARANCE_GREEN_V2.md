@@ -1,0 +1,29 @@
+# Green leaf appearance revision
+
+The dynamics scene previously bound one orange material to the entire scanned carrot,
+overriding its leaf appearance. `isaac/carrot_appearance.py` now identifies the original
+leaf cluster from the original UV texture and binds a green USD face subset. Mesh vertices,
+triangle indices, collisions, mass, body transforms and joint control are unchanged.
+`env.py` and the static preview builder share this material function. Rendering recorded
+states remains a physics-disabled replay; no physical trajectory is re-collected.
+
+`isaac/recolor_experts.py --preview` renders observation 480 from episode 000001.
+Without `--preview`, it prepares and re-renders all six episodes, validates complete raw
+RGB/depth and camera alignment, checks exact preservation of every non-sensor dataset,
+and rebuilds the OpenPI-pinned LeRobot image dataset. Camera K and every recorded optical
+pose are checked bit-for-bit against the previous version. All phases are retained.
+
+Original yellow raw episodes are retained under
+`datasets/piper_sg100/appearance_versions/yellow_v1/raw` after publication.
+The old derived LeRobot parquet files are reclaimable duplicates of retained raw content;
+their hashes and metadata are archived, and their content can be rebuilt from the original
+HDF5. Original raw episodes are hash-verified before reclaiming those derived files.
+
+The new version is `green_leaves_v2`. Raw episode indices/seeds/actions stay 000000–000005.
+Staging, per-episode logs and the revision report live under
+`datasets/piper_sg100/appearance_versions/green_leaves_v2`.
+Only after six raw validations and six LeRobot validations pass are current raw/ and
+lerobot/ replaced. The registry then carries the new appearance version and parent hashes.
+The native converter's `--prune-cache` releases regenerable Arrow caches between loads
+and after validation, so image dataset append caches cannot accumulate on a small disk.
+No cleaning, training normalization or pi0.5 training runs as part of this revision.

@@ -238,6 +238,8 @@ class PiperVLAEnv:
         mesh.apply_translation(-ctr)
         self._carrot_mesh_local = mesh
         m = self._mesh('/World/Carrot', mesh, self._mat('/World/Looks/c', (0.90, 0.44, 0.10)))
+        from isaac.carrot_appearance import apply_carrot_appearance
+        apply_carrot_appearance(self.stage)
         self._rigid(m)
         self.carrot_prim = m
         self.carrot_center = ctr

@@ -1,0 +1,165 @@
+"""Version six experts with green leaf RGB while preserving all physics and old raw data."""
+import argparse,concurrent.futures as cf,gc,hashlib,json,os,shutil,subprocess,time
+from pathlib import Path
+import h5py,numpy as np
+ROOT=Path(__file__).resolve().parents[1]
+import sys
+sys.path.insert(0,str(ROOT))
+from isaac.carrot_appearance import apply_carrot_appearance,REVISION
+BASE=ROOT/'datasets/piper_sg100';VERSION=BASE/'appearance_versions'/REVISION
+PY='/root/autodl-tmp/env_isaaclab/bin/python';LPY='/root/autodl-tmp/carrot-export-tools/venv/bin/python'
+EXCLUDED={'observations/images','observations/depth','calibration','terminal/images','terminal/depth','sensor_frame_sha256','sensor_render_wall_time_ns'}
+def write(p,d):p.write_text(json.dumps(d,indent=2)+'\n')
+def filehash(p):
+ h=hashlib.sha256()
+ with p.open('rb') as f:
+  for b in iter(lambda:f.read(16*1024*1024),b''):h.update(b)
+ return h.hexdigest()
+def numeric_digest(path):
+ h=hashlib.sha256()
+ with h5py.File(path,'r') as f:
+  def visit(name,obj):
+   if any(name==x or name.startswith(x+'/') for x in EXCLUDED) or not isinstance(obj,h5py.Dataset):return
+   h.update(name.encode());h.update(str(obj.shape).encode());h.update(str(obj.dtype).encode())
+   for start in range(0,len(obj),64) if obj.ndim else [None]:
+    a=obj[()] if start is None else obj[start:start+64]
+    h.update(repr(a.tolist()).encode() if np.asarray(a).dtype.kind=='O' else np.ascontiguousarray(a).tobytes())
+  f.visititems(visit)
+ return h.hexdigest()
+def geometry_digest(stage):
+ from pxr import UsdGeom
+ h=hashlib.sha256()
+ for p in stage.Traverse():
+  for a in p.GetAttributes():
+   name=a.GetName()
+   if name.startswith(('physics:','physx','xformOp')) or (p.IsA(UsdGeom.Mesh) and name in ['points','faceVertexIndices','faceVertexCounts','normals']):
+    h.update((str(p.GetPath())+'/'+name).encode());value=a.Get();h.update(str(value).encode() if not name in ['points','faceVertexIndices','faceVertexCounts','normals'] else np.asarray(value).tobytes())
+ return h.hexdigest()
+def prepare(ep):
+ from pxr import Usd
+ src=BASE/'raw'/f'episode_{ep:06d}';dst=VERSION/'raw'/src.name;dst.mkdir(parents=True,exist_ok=True)
+ if (dst/'parentage.json').exists():return dst
+ m=json.loads((src/'manifest.json').read_text());name=m.get('hdf5',f'episode_{ep:06d}.hdf5');old=src/name
+ for file in ['scene.usdc','scene_config.json','trace.npz','result.json']:
+  shutil.copy2(src/file,dst/file)
+ stage=Usd.Stage.Open(str(dst/'scene.usdc'));before=geometry_digest(stage);appearance=apply_carrot_appearance(stage);assert geometry_digest(stage)==before
+ stage.GetRootLayer().Export(str(dst/'scene.usdc'))
+ digest=numeric_digest(old)
+ with h5py.File(old,'r') as f,h5py.File(dst/name,'w') as out:
+  def copy(a,b):
+   for key,value in a.attrs.items():b.attrs[key]=value
+   for key,value in a.items():
+    path=value.name.lstrip('/')
+    if path in EXCLUDED:continue
+    if isinstance(value,h5py.Group):copy(value,b.create_group(key))
+    else:a.copy(key,b)
+  copy(f,out);out.attrs['complete']=False;out.attrs['appearance_version']=REVISION
+ assert numeric_digest(dst/name)==digest
+ m.update(sensor_complete=False,appearance_version=REVISION,appearance=appearance,parent_hdf5_sha256=(src/'hdf5.sha256').read_text().split()[0],numeric_digest_sha256=digest)
+ m['hdf5']=name;m['source_note']='Appearance-only revision; all physics, actions, object geometry and original timing preserved.'
+ write(dst/'manifest.json',m);write(dst/'parentage.json',{'parent_hdf5_sha256':m['parent_hdf5_sha256'],'numeric_digest_sha256':digest,'geometry_physics_digest_sha256':before,'parent_raw':str(BASE/'appearance_versions/yellow_v1/raw'/src.name),'appearance':appearance})
+ return dst
+
+def run(script,p,*args,python=PY):
+ with (p/(Path(script).stem+'.log')).open('a') as log:
+  subprocess.run([python,'-u',str(ROOT/script),'--input',str(p),*map(str,args)],cwd=ROOT,stdout=log,stderr=subprocess.STDOUT,check=True)
+
+def render(ep):
+ p=prepare(ep);m=json.loads((p/'manifest.json').read_text())
+ if not m.get('sensor_complete'):run('isaac/export_expert.py',p,'--samples',4)
+ assert numeric_digest(p/m['hdf5'])==m['numeric_digest_sha256']
+ old=BASE/'raw'/f'episode_{ep:06d}'/m['hdf5']
+ with h5py.File(old,'r') as a,h5py.File(p/m['hdf5'],'r') as b:
+  for cam in m['camera_names']:
+   for key in ['K','T_world_optical']:
+    np.testing.assert_array_equal(a['calibration/'+cam+'/'+key][:],b['calibration/'+cam+'/'+key][:])
+ run('isaac/validate_expert.py',p)
+ print('GREEN_RAW_READY',ep,flush=True);return p
+
+def clear_cache(cache,native):
+ if not cache.exists():return
+ for info in list(cache.glob('parquet/**/dataset_info.json')):
+  d=json.loads(info.read_text());paths=list(d.get('download_checksums',{}))
+  if paths and all(Path(x).resolve().is_relative_to(native.resolve()/'data') for x in paths):
+   folder=info.parent.resolve();assert folder.is_relative_to(cache.resolve());shutil.rmtree(folder)
+
+def archive_derived_native():
+ old=BASE/'appearance_versions/yellow_v1';old.mkdir(parents=True,exist_ok=True)
+ if (old/'derived_native_archived.json').exists():return
+ native=BASE/'lerobot'
+ clear_cache(ROOT/'datasets/cache/huggingface_datasets',native)
+ audit={}
+ for file in native.rglob('*'):
+  if file.is_file():
+   rel=file.relative_to(native);audit[str(rel)]=filehash(file)
+   if file.suffix!='.parquet':
+    dest=old/'lerobot_metadata'/rel;dest.parent.mkdir(parents=True,exist_ok=True);shutil.copy2(file,dest)
+ # All old native RGB/numerical content is reconstructible from retained raw HDF5.
+ for ep in range(6):
+  p=BASE/'raw'/f'episode_{ep:06d}';m=json.loads((p/'manifest.json').read_text());assert filehash(p/m.get('hdf5',f'episode_{ep:06d}.hdf5'))==(p/'hdf5.sha256').read_text().split()[0]
+ for file in native.rglob('*.parquet'):file.unlink()
+ for name in ['registry.json','batch_000001_000005.json','final_load_validation.json','openpi_environment.json']:
+  if (BASE/name).exists():shutil.copy2(BASE/name,old/name)
+ write(old/'derived_native_archived.json',{'old_native_sha256':audit,'raw_data_retained':True,'note':'Derived parquet files reclaimed; old native content can be rebuilt from complete retained yellow raw episodes.'})
+ print('OLD_RAW_VERIFIED_NATIVE_SPACE_RECLAIMED',flush=True)
+
+def finalize(paths):
+ from pxr import Usd,Sdf
+ records=[]
+ for ep,p in enumerate(paths):
+  m=json.loads((p/'manifest.json').read_text());sources=[]
+  for folder in ['isaac','scripts','config','tests','docs']:
+   sources += [s for s in (ROOT/folder).rglob('*') if s.is_file() and s.suffix in ['.py','.sh','.json','.md'] and '__pycache__' not in str(s) and 'assets' not in s.parts]
+  sources += [ROOT/'README.md',ROOT/'AGENTS.md']
+  hashes={}
+  for src in sources:
+   rel=src.relative_to(ROOT);target=p/'provenance/source'/rel;target.parent.mkdir(parents=True,exist_ok=True);shutil.copy2(src,target);hashes[str(rel)]=filehash(target)
+  write(p/'provenance/source_sha256.json',hashes)
+  shutil.copy2(BASE/'openpi_environment.json',p/'provenance/environment.json')
+  stage=Usd.Stage.Open(str(p/'scene.usdc'))
+  for prim in stage.Traverse():
+   for attr in prim.GetAttributes():
+    val=attr.Get()
+    if isinstance(val,Sdf.AssetPath) and val.path:
+     src=Path(val.resolvedPath or val.path)
+     if not src.is_absolute():src=p/src
+     if src.is_file():
+      name=filehash(src)[:12]+'_'+src.name;dest=p/'scene_assets'/name;dest.parent.mkdir(exist_ok=True);shutil.copy2(src,dest);attr.Set(Sdf.AssetPath('scene_assets/'+name))
+  stage.GetRootLayer().Export(str(p/'scene_portable.usdc'));m['portable_scene']='scene_portable.usdc';m['source_snapshot']='provenance/source'
+  sha=filehash(p/m['hdf5']);(p/'hdf5.sha256').write_text(sha+'  '+m['hdf5']+'\n');write(p/'manifest.json',m)
+  records.append({'episode_index':ep,'seed':m['seed'],'transitions':m['transitions'],'hdf5_sha256':sha,'parent_hdf5_sha256':m['parent_hdf5_sha256'],'numeric_digest_sha256':m['numeric_digest_sha256'],'task_success':m['result']['task_success']})
+ yellow=BASE/'appearance_versions/yellow_v1'
+ # Publish only after all six new raw and native episodes have passed.
+ if (BASE/'raw').exists() and not (yellow/'raw').exists():(BASE/'raw').rename(yellow/'raw')
+ if (BASE/'lerobot').exists() and not (yellow/'lerobot_metadata_original').exists():(BASE/'lerobot').rename(yellow/'lerobot_metadata_original')
+ (VERSION/'raw').rename(BASE/'raw');(VERSION/'lerobot').rename(BASE/'lerobot')
+ registry=json.loads((yellow/'registry.json').read_text())
+ for item,r in zip(registry['episodes'],records):
+  item.update(appearance_version=REVISION,hdf5_sha256=r['hdf5_sha256'],parent_hdf5_sha256=r['parent_hdf5_sha256'])
+ registry['appearance_version']=REVISION;registry['previous_version_raw']='appearance_versions/yellow_v1/raw';write(BASE/'registry.json',registry)
+ batch=json.loads((yellow/'batch_000001_000005.json').read_text())
+ batch['appearance_version']=REVISION
+ for item in batch['accepted']:
+  ep=item['episode_index'];r=records[ep];p=BASE/'raw'/f'episode_{ep:06d}'
+  item.update(path=str(p),sha256=r['hdf5_sha256'],parent_hdf5_sha256=r['parent_hdf5_sha256'],video=str(p/f'expert_{ep:06d}.mp4'),validation=json.loads((p/'validation.json').read_text()),lerobot_validation=json.loads((p/'lerobot_validation.json').read_text()))
+  item.pop('companion_zip',None)
+ write(BASE/'batch_000001_000005.json',batch)
+ if (BASE/'final_load_validation.json').exists():(BASE/'final_load_validation.json').unlink()
+ for oldzip in BASE.glob('episode_*_companion.zip'):oldzip.rename(yellow/oldzip.name)
+ write(VERSION/'revision_report.json',{'complete':True,'appearance_version':REVISION,'episodes':records,'original_raw_archive':str(yellow/'raw'),'physics_resampled':False,'training_run':False,'cleaning_applied':False})
+ (VERSION/'complete.marker').touch();print('GREEN_REVISION_PUBLISHED',flush=True)
+
+def main():
+ ap=argparse.ArgumentParser();ap.add_argument('--preview',action='store_true');args=ap.parse_args();os.chdir(ROOT)
+ VERSION.mkdir(parents=True,exist_ok=True)
+ if args.preview:
+  p=prepare(1);run('isaac/export_expert.py',p,'--preview-frame',480,'--samples',16);print('GREEN_PREVIEW_READY',str(p),flush=True);return
+ if (VERSION/'complete.marker').exists():print('Already complete');return
+ archive_derived_native()
+ with cf.ThreadPoolExecutor(max_workers=3) as pool:
+  jobs=[pool.submit(render,i) for i in range(6)];paths=[]
+  for ep,job in enumerate(jobs):
+   p=job.result();run('isaac/convert_expert_lerobot.py',p,'--output',VERSION/'lerobot','--prune-cache',python=LPY);paths.append(p)
+   write(VERSION/'progress.json',{'validated_episodes':list(range(ep+1)),'requested':6});print('GREEN_NATIVE_READY',ep,flush=True)
+ finalize(paths)
+if __name__=='__main__':main()

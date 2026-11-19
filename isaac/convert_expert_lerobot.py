@@ -1,14 +1,22 @@
 """Export all raw transitions via the exact LeRobot revision pinned by OpenPI."""
-import argparse,json,os
+import argparse,json,os,gc,shutil
 from pathlib import Path
 import h5py,numpy as np
 
 def main():
     ap=argparse.ArgumentParser();ap.add_argument('--input',type=Path,required=True);ap.add_argument('--output',type=Path,required=True)
+    ap.add_argument('--prune-cache',action='store_true',help='Release reconstructible Arrow caches between loads on limited disks')
     args=ap.parse_args()
     cache=args.output.resolve().parent.parent/'cache/huggingface_datasets'
     cache.mkdir(parents=True,exist_ok=True)
     os.environ.setdefault('HF_DATASETS_CACHE',str(cache))
+    def prune():
+        if not args.prune_cache:return
+        actual=Path(os.environ['HF_DATASETS_CACHE']).resolve()
+        for info in list(actual.glob('parquet/**/dataset_info.json')):
+            meta=json.loads(info.read_text());sources=list(meta.get('download_checksums',{}))
+            if sources and all(Path(x).resolve().is_relative_to(args.output.resolve()/'data') for x in sources):
+                target=info.parent.resolve();assert target.is_relative_to(actual);shutil.rmtree(target)
     # Existing datasets are appended in episode-index order; previous episode files stay unchanged.
     from lerobot.common.datasets.lerobot_dataset import LeRobotDataset
     m=json.loads((args.input/'manifest.json').read_text());cams=m['camera_names'];N=m['transitions']
@@ -48,6 +56,9 @@ def main():
             ds.add_frame(row)
             if i%120==0:print('LEROBOT_ADD',i,'/',N,flush=True)
         if append:ds.save_episode()
+    if args.prune_cache:
+        if getattr(ds,'image_writer',None) is not None:ds.stop_image_writer()
+        del ds;gc.collect();prune()
     loaded=LeRobotDataset('local/piper_sg100_carrot',root=args.output,download_videos=False,
                            delta_timestamps={'action':[i/24 for i in range(50)]})
     row=loaded[start+min(100,N-51)]
@@ -74,5 +85,7 @@ def main():
     (args.output/f'conversion_validation_{ep:06d}.json').write_text(json.dumps(result,indent=2)+'\n')
     (args.output/'conversion_validation.json').write_text(json.dumps(result,indent=2)+'\n')
     print('LEROBOT_EXPORT_DONE',json.dumps(result),flush=True)
+    if args.prune_cache:
+        del loaded;gc.collect();prune()
 
 if __name__=='__main__':main()
