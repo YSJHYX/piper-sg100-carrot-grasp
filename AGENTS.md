@@ -24,3 +24,37 @@
 - Current user workflow is RAW COLLECTION ONLY. Do not generate LeRobot duplicates
   during capture. Cleaning, split/window selection and training export belong to
   /root/autodl-tmp/piper-pi05-data-cleaning after collection is complete.
+
+- The approved offline RGB preset is PathTracing 32 SPP for all twenty completed
+  physical episodes. Export only cam_high (fixed ROI 142,104,462,344 at 640x480)
+  and cam_right_wrist (full 640x480), with no depth. Keep all numeric data and task
+  phases. See docs/OFFLINE_RGB2.md. Superseded 256-SPP and comparison renders were
+  removed at the user's request; cleanup provenance is in outputs/render_cleanup_32.
+
+- Original HDF5 containers now retain all physical/numeric data and calibration,
+  with old four-view RGB/depth payloads pruned after exact value/attribute checks.
+  Source scene, trace and capture manifest bytes remain immutable for the live
+  renderer. Historical capture manifests/validation files may describe the old
+  sensor export; consult storage_manifest.json and registry storage status for
+  current availability. Historical twenty-episode RGB belongs to
+  outputs/offline_rgb2_32spp_20.
+
+- The active user-authorized batch adds thirty episodes 000020-000049 (fifty total).
+  Read docs/COLLECTION50_TRANSPORT.md before changing its controller or data. Use the frozen
+  collection_plan_000020_000049_transport_v3.json and separate config/collection50.json:
+  X=[0.155,0.355], Y=[0.150,0.350] m, object yaw within +/-45 degrees. Keep
+  historical twenty physical sources and RGB untouched. Do not replace a failed
+  boundary case with an easier object pose. Pending50_transport_v3 attempts need physical
+  quality acceptance before publication to raw and rendering.
+- isaac/collect_expanded30.py owns this batch; do not start a competing controller.
+  Its first full physical/QC/render/video result benchmarks the shutdown forecast;
+  the remaining work uses two independent pipelines. Use the same approved
+  two-view 32-SPP preset in outputs/offline_rgb2_32spp_000020_000049_transport_v3, with an
+  all-frame crop audit per episode. No depth, LeRobot copies or automatic power-off.
+  Control-source snapshots and their hashes belong to each new capture's provenance.
+- The user explicitly clarified transport grip stability, not near-floor release.
+  Use secure_transport_v3 (initial closure .98, cap 1.0, full 240-Hz translation/
+  rotation audit). Preserve original release height. Do not add closed-hand
+  lowering or supported staged release. Exclude secure_place_v2 prototypes in
+  outputs/low_release_pilot_archive_20261120 and never resume their old render root
+  or reuse their shutdown forecast.

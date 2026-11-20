@@ -103,6 +103,8 @@ class EpisodeCapture:
         with h5py.File(h5path,'w') as f:
             f.attrs.update(sim=True,compress=False,fps=24.,episode_index=self.episode_index,complete=False,
                            task='Pick up the carrot with the right gripper and place it inside the basket.')
+            f.attrs['numeric_complete']=bool(complete)
+            f.attrs['expert_strategy']=result.get('expert_strategy','baseline')
             f.create_dataset('observations/qpos',data=arrays['state14'][:-1])
             f.create_dataset('action',data=arrays['actions14'])
             f.create_dataset('timestamp',data=arrays['sim_time'][:-1])

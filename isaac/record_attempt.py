@@ -2,6 +2,8 @@
 import argparse
 import json
 import sys
+import hashlib
+import shutil
 from pathlib import Path
 import numpy as np
 
@@ -19,12 +21,22 @@ def main():
     ap.add_argument('--carrot-yaw-deg',type=float,default=None)
     ap.add_argument('--randomize',action=argparse.BooleanOptionalAction,default=True)
     ap.add_argument('--seed',type=int,default=None)
+    ap.add_argument('--scene-config',type=Path,default=None)
+    ap.add_argument('--strategy',choices=['baseline','secure_transport_v3'],default='baseline')
     args = ap.parse_args()
     if args.seed is None:args.seed=int(np.random.SeedSequence().generate_state(1)[0])
     if args.expert and (args.output/'trace.npz').exists():
         ap.error('Refusing to overwrite an existing raw episode')
     args.output.mkdir(parents=True, exist_ok=True)
+    control_hashes={}
+    if args.expert:
+        for name in ['isaac/record_attempt.py','isaac/env.py','isaac/secure_grip.py','isaac/episode_capture.py','isaac/gripper.py','isaac/task_geometry.py']:
+            src=ROOT/name;dest=args.output/'provenance/source'/name;dest.parent.mkdir(parents=True,exist_ok=True);shutil.copy2(src,dest);control_hashes[name]=hashlib.sha256(src.read_bytes()).hexdigest()
+    import isaac.env as env_module
+    if args.scene_config is not None:env_module.CFG=json.loads(args.scene_config.read_text())
     from isaac.env import PiperVLAEnv, CFG
+    secure=args.strategy=='secure_transport_v3'
+    from isaac.secure_grip import smooth_progress,body_transform,relative_grip_transform,grip_error,select_grasp_frame
     values=[args.carrot_x,args.carrot_y,args.carrot_yaw_deg]
     if any(v is not None for v in values) and not all(v is not None for v in values):ap.error('Supply carrot x, y and yaw together')
     override={'carrot_xy_m':values[:2],'carrot_yaw_deg':values[2]} if values[0] is not None else None
@@ -41,6 +53,8 @@ def main():
         print('PHYSICS_ENGINE',engine,flush=True)
         paths = [str(p.GetPath()) for p in env.stage.Traverse() if p.HasAPI(UsdPhysics.RigidBodyAPI)]
         bodies = RigidPrim(paths)
+        carrot_id=paths.index('/World/Carrot')
+        flange_id=next(i for i,p in enumerate(paths) if '/Arm_right/' in p and p.endswith('/flange_link'))
         env.stage.Flatten().Export(str(args.output / 'scene.usdc'))
         rows, rotations, angles, phases = [], [], [], []
         logger=None
@@ -49,6 +63,11 @@ def main():
             logger=EpisodeCapture(env,bodies,paths,args.output,args.seed,args.episode_index)
         diagnostics = []
         phase = 'initial'
+        grip_level=.98 if secure else .8
+        monitor_reference=None;max_hold_slip=0.;max_hold_rotation=0.;tightenings=[];monitor_ticks=0
+        def measured_grip():
+            p,q=bodies.get_world_poses();p=np.asarray(p.numpy());q=np.asarray(q.numpy())
+            return relative_grip_transform(p[carrot_id],q[carrot_id],p[flange_id],q[flange_id])
         def capture():
             p, q = bodies.get_world_poses()
             p, q = np.asarray(p.numpy()), np.asarray(q.numpy())
@@ -57,18 +76,24 @@ def main():
                 raise RuntimeError('Non-finite physics state')
             rows.append(p.copy()); rotations.append(q.copy()); angles.append(h.copy()); phases.append(phase)
         def tick(n=1):
+            nonlocal grip_level,max_hold_slip,max_hold_rotation,monitor_ticks
             for _ in range(n):
                 if logger is not None:
                     logger.tick(phase)
                 else:
                     for _ in range(10): env.sim.step(render=False)
                 capture()
+                if secure and monitor_reference is not None and phase in ('lift_attempt','transfer_to_tray'):
+                    slip,angle=grip_error(measured_grip(),monitor_reference);max_hold_slip=max(max_hold_slip,slip);max_hold_rotation=max(max_hold_rotation,angle);monitor_ticks+=1
+                    if (slip>.002 or angle>np.deg2rad(3)) and grip_level<1. and monitor_ticks%8==0:
+                        grip_level=min(1.,grip_level+.01);env.command_hand(pose(grip_level));tightenings.append(dict(frame=len(rows)-1,closure=grip_level,slip_m=slip,rotation_deg=float(np.rad2deg(angle))))
+                    if slip>.010 or angle>np.deg2rad(15):raise RuntimeError(f'Unstable closed-hand grip: {slip:.4f}m, {np.rad2deg(angle):.2f}deg')
         if logger is not None: capture()
         def transition(target, seconds=3.):
             before = dict(zip(JOINTS, env.hand_positions()))
             n = round(seconds * 24)
             for i in range(1, n+1):
-                f = (i/n)**2*(3-2*i/n)
+                f = float(smooth_progress(i/n)) if secure else (i/n)**2*(3-2*i/n)
                 env.command_hand({j: before[j] + (target[j]-before[j])*f for j in JOINTS})
                 tick()
             tick(24)
@@ -77,11 +102,12 @@ def main():
             start = env._dof_read('right',env.JNAMES)
             n = round(seconds*24)
             for i in range(1,n+1):
-                f=(i/n)**2*(3-2*i/n)
+                f=float(smooth_progress(i/n)) if secure else (i/n)**2*(3-2*i/n)
                 env._targets('right',q_arm=start+(qdes-start)*f)
                 tick()
-        def ik(target, rotation, seed=None):
+        def ik(target, rotation, seed=None, probe=False):
             lo = np.array([env.jlim[j][0] for j in env.JNAMES]); hi = np.array([env.jlim[j][1] for j in env.JNAMES])
+            if secure:lo=lo+np.deg2rad(2.);hi=hi-np.deg2rad(2.)
             seeds=[env._dof_read('right',env.JNAMES), [0,.6,-1.4,0,.8,0], [0,1.3,-1.8,0,.5,0]]
             if seed is not None: seeds.insert(0,seed)
             def residual(q):
@@ -92,10 +118,11 @@ def main():
             achieved=env._fk_flange('right',sol.x)
             position_error=float(np.linalg.norm(achieved[:3,3]-target))
             orientation_error=float(env.Rotation.from_matrix(achieved[:3,:3]@rotation.T).magnitude())
-            diagnostics.append({'phase':phase,'ik_error':float(np.linalg.norm(sol.fun)), 'position_error_m':position_error,'orientation_error_rad':orientation_error,'q':sol.x.tolist()})
-            if position_error>.008 or orientation_error>.10:
+            diagnostic={'phase':phase,'ik_error':float(np.linalg.norm(sol.fun)), 'position_error_m':position_error,'orientation_error_rad':orientation_error,'q':sol.x.tolist()}
+            if not probe:diagnostics.append(diagnostic)
+            if position_error>(.002 if probe else .008) or orientation_error>(.03 if probe else .10):
                 raise RuntimeError(f'Unreachable IK in {phase}: {position_error:.4f}m, {orientation_error:.4f}rad')
-            print('IK',phase,diagnostics[-1],flush=True)
+            if not probe:print('IK',phase,diagnostic,flush=True)
             return sol.x
         tick(24)
         # Lift the arm before changing hand shape; thumb/J9 sweep needs table clearance.
@@ -129,6 +156,10 @@ def main():
             pads=[m for n,m in visuals if n in ('sg100/index_link3','sg100/thumb_link3')]
             return np.mean([m.centroid for m in pads],axis=0)-env._fk_flange('right',armq)[:3,3]
         current_R=env._fk_flange('right',env._dof_read('right',env.JNAMES))[:3,:3]
+        if secure:
+            R,yaw_offset,rejected_frames=select_grasp_frame(grasp_yaw,R0,current_R.T@pad_offset(),env.carrot_pos(),lambda target,rotation,seed:ik(target,rotation,seed,probe=True))
+            env.episode_parameters.update(expert_object_yaw_deg=float(np.rad2deg(grasp_yaw)),expert_grasp_yaw_deg=float(np.rad2deg(grasp_yaw)+yaw_offset),wrist_yaw_adaptation_deg=yaw_offset,rejected_wrist_frames=rejected_frames)
+            print('GRASP_WRIST_FRAME',yaw_offset,rejected_frames,flush=True)
         desired_offset=R@current_R.T@pad_offset()
         phase='orient_gripper'
         move_q(ik(env.carrot_pos()-desired_offset+[0,0,.12],R),3.)
@@ -145,7 +176,7 @@ def main():
         clearance_adjustment=0.
         for _ in range(5):
             lowest=[]
-            for g in (0.,.5,.8):
+            for g in ((0.,.5,.8,grip_level,1.) if secure else (0.,.5,.8)):
                 _, geometry=hand_fk(ROOT/'assets/local/sg100/right',pose(g),env._fk_flange('right',qgrasp)@mount)
                 lowest.extend(float(m.bounds[0,2]) for n,m in geometry if n!='sg100/base_link')
             gap=CFG['table']['top_z_m']+.003-min(lowest)
@@ -158,11 +189,17 @@ def main():
         phase='close_reference_50deg'
         transition(pose(.5),2.)
         phase='close_deeper'
-        transition(pose(.8),1.5)
+        transition(pose(grip_level),2. if secure else 1.5)
         c0=env.carrot_pos().copy()
         phase='lift_attempt'
         now=env.get_obs(render=False)['flange'].astype(float)
-        move_q(ik(now+[0,0,.10],R),3.)
+        if secure:
+            monitor_reference=measured_grip().copy()
+            move_q(ik(now+[0,0,.035],R),1.5);tick(12)
+            if env.carrot_pos()[2]-c0[2]<.02:raise RuntimeError('Closed-hand test lift did not retain the carrot')
+            now=env.get_obs(render=False)['flange'].astype(float)
+            move_q(ik(now+[0,0,.08],R),2.5)
+        else:move_q(ik(now+[0,0,.10],R),3.)
         tick(24)
         c1=env.carrot_pos().copy()
         relative=[]
@@ -177,11 +214,18 @@ def main():
         held_offset=env.carrot_pos()-env.get_obs(render=False)['flange']
         current_R=env._fk_flange('right',env._dof_read('right',env.JNAMES))[:3,:3]
         rotated_offset=R0@current_R.T@held_offset
-        move_q(ik(goal-rotated_offset,R0),3.)
+        move_q(ik(goal-rotated_offset,R0),5. if secure else 3.)
         # Live object feedback corrects any held-object rolling without adding frames.
         held_offset=env.carrot_pos()-env.get_obs(render=False)['flange']
-        move_q(ik(goal-held_offset,R0),1.)
+        move_q(ik(goal-held_offset,R0),1.5 if secure else 1.)
+        placement={}
+        if secure:
+            trayT=env._wpos_mat(env.tray_prim)
+            cp,cq=env._rb['carrot'].get_world_poses();T=body_transform(np.asarray(cp.numpy())[0],np.asarray(cq.numpy())[0]);v=env._carrot_mesh_local.vertices@T[:3,:3].T+T[:3,3]
+            floor=trayT[2,3]-env.tray_size[2]/2+.008
+            placement=dict(release_mode='original_height_open',commanded_object_target_above_tray_center_m=.10,actual_release_floor_gap_m=float(v[:,2].min()-floor),closed_hand_lowering=False)
         phase='release'
+        monitor_reference=None
         transition(pose(0),2.)
         phase='return_home_with_frozen_J1_J9'
         move_q(qsafe,4.)
@@ -195,6 +239,7 @@ def main():
                 'descent_clearance_adjustment_m':float(clearance_adjustment),
                 'hand_fk_error_m':fk_errors,'ik':diagnostics,'fps':24,'frames':len(rows),
                 'source':'Actual simulated rigid-body poses, physics-only recording; separate static RGB replay'}
+        report.update(expert_strategy=args.strategy,control_revision='secure_transport_v3.1' if secure else 'baseline',control_source_sha256=control_hashes,max_closed_hand_object_slip_m=float(max_hold_slip),max_closed_hand_object_rotation_deg=float(np.rad2deg(max_hold_rotation)),adaptive_closure_events=tightenings,placement=placement,grip_policy=dict(initial_closure=.98 if secure else .8,maximum_closure=1.,hand_stiffness=30.,hand_damping=2.,hand_max_force=1.5,physics_parameters_changed=False,ik_joint_margin_deg=2. if secure else 0.))
         np.savez_compressed(args.output/'trace.npz',paths=np.array(paths),positions=np.array(rows),
                             quaternions=np.array(rotations),hand_qpos=np.array(angles),phases=np.array(phases))
         report['episode_parameters']=env.episode_parameters
@@ -203,7 +248,7 @@ def main():
         print('ATTEMPT_DONE',json.dumps(report),flush=True)
     except Exception as error:
         exit_code = 1
-        failure={'task_success':False,'numeric_capture_failed':True,'phase':locals().get('phase','initialization'),'error':str(error),'episode_parameters':getattr(env,'episode_parameters',{})}
+        failure={'task_success':False,'numeric_capture_failed':True,'expert_strategy':args.strategy,'control_source_sha256':control_hashes,'phase':locals().get('phase','initialization'),'error':str(error),'episode_parameters':getattr(env,'episode_parameters',{})}
         if logger is not None and logger.actions:
             try:logger.save(failure,complete=False)
             except Exception as save_error:failure['partial_save_error']=str(save_error)

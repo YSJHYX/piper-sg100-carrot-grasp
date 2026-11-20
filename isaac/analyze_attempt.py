@@ -26,6 +26,7 @@ def main():
     phase=t['phases']
     frozen=np.isin(phase,['orient_gripper','approach_carrot','descend','close_reference_50deg','close_deeper',
                            'lift_attempt','transfer_to_tray','release','return_home_with_frozen_J1_J9'])
+    if 'claw_mode' in t:frozen=np.asarray(t['claw_mode'],dtype=bool)
     deg=np.degrees(t['hand_qpos'])
     errors=np.max(np.abs(deg[frozen][:,[0,3,8]]-[90,0,180]),axis=0)
     hold=np.where(phase=='lift_attempt')[0][-24:]

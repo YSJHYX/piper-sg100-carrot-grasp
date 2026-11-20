@@ -1,7 +1,9 @@
 # PiperX + SG100 胡萝卜抓放仿真
 
 目标：右侧 PiperX 配 SG100 夹爪形态，抓取胡萝卜放入托盘并回位。左臂停泊。
-已记录6条成功的仿真专家轨迹，保留完整原始数据，训练格式转换由独立的piper-pi05-data-cleaning项目负责。π0.5训练尚未开始。
+历史20条成功轨迹及两路32 SPP RGB均已完成，保留完整原始物理数据。当前按用户指定的新范围追加30条（编号000020～000049），采用0.98夹紧命令、试提和搬运滑移/转动监测，保持原放置高度；物理验收与图像导出完成分别记录。此前低位释放试验已排除并归档。训练格式转换由独立的piper-pi05-data-cleaning项目负责，π0.5训练尚未开始。
+
+当前追加批次见 [COLLECTION50_TRANSPORT](docs/COLLECTION50_TRANSPORT.md)：独立配置 `config/collection50.json`，X=[0.155,0.355]、Y=[0.150,0.350]米，朝向在±45°内。入口为 `isaac/collect_expanded30.py`，策略 `secure_transport_v3`；新RGB/视频输出为 `outputs/offline_rgb2_32spp_000020_000049_transport_v3`，历史20条输出保持在 `outputs/offline_rgb2_32spp_20`。首条完整流水线的实际耗时和北京时间关机余量写入新输出目录的 `first_episode_time_estimate.json`，不会自动关机。
 
 本次场景、数据字段、频率和复现命令见 [第一条专家轨迹](docs/EXPERT_000000.md)。
 追加五条的采集、核验和归档流程见 [批量采集](docs/EXPERT_BATCH_000001_000005.md)。
@@ -71,3 +73,7 @@ $ENV_PYTHON isaac/render_attempt.py --stride 3 --samples 8
 胡萝卜绿色叶片与六条数据的外观版本更新见 [外观修正](docs/APPEARANCE_GREEN_V2.md)。
 
 当前追加到20条的有界位置/朝向采集流程见 [COLLECTION20](docs/COLLECTION20.md)。本项目只交付未清洗的完整原始数据。
+
+20条物理轨迹的两路RGB、32 SPP离线渲染和断点续跑入口见 [OFFLINE_RGB2](docs/OFFLINE_RGB2.md)。此导出仅生成high和右腕RGB，保留原始数值记录，不改动原采集数据。
+
+旧四视图RGB/深度、256 SPP输出和比较样例已按用户要求清理。原HDF5已原子压缩整理，全部物理数值和标定校验一致；scene、trace、采集manifest保持原字节。旧采集manifest中的传感器完成标记属于历史记录，当前存储状态以各轨迹的storage_manifest.json和registry为准，正式RGB以32 SPP导出目录为准。

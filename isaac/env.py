@@ -46,6 +46,7 @@ class PiperVLAEnv:
     JNAMES = [f'joint{i}' for i in range(1, 7)]
 
     def __init__(self, render_res=(224, 224), render=True):
+        self._requested_render=bool(render)
         import xml.etree.ElementTree as ET
         root = ET.parse(URDF_DIR / "piper_x.urdf").getroot()
         self.jlim = {j.get("name"): (float(j.find("limit").get("lower")),
@@ -73,7 +74,7 @@ class PiperVLAEnv:
     # ---------- 引导 ----------
     def _boot_sim(self):
         from isaacsim import SimulationApp
-        cfg = {"headless": True}
+        cfg = {"headless": True,"disable_viewport_updates":not self._requested_render}
         # Optional version-check override; actual frame health is checked separately.
         # 仅显式设 ISAAC_RTX_BYPASS_DRIVER_CHECK=1 时启用，好驱动机器不受影响。
         if os.environ.get("ISAAC_RTX_BYPASS_DRIVER_CHECK") == '1':
@@ -412,7 +413,9 @@ class PiperVLAEnv:
     def _fk_flange(self, side, q):
         from geometry import transform
         from geometry_dual import piperx_fk_poses as piperx_fk  # 纯位姿FK(缓存), 原版每次重载STL
-        q = np.array([float(np.clip(v, *self.jlim[k])) for k, v in zip(self.JNAMES, q)])
+        # Convert the tensor's float32 scalar before clipping: otherwise NumPy
+        # rounds a URDF boundary back to float32 outside its exact float64 limit.
+        q = np.array([float(np.clip(float(v), *self.jlim[k])) for k, v in zip(self.JNAMES, q)])
         j = {k: 0.0 for k in self.JNAMES}
         j.update(dict(zip(self.JNAMES, q)))
         j.update({'gripper_joint1': 0.0, 'gripper_joint2': 0.0})
