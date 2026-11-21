@@ -47,7 +47,14 @@ def vec(s, default=None):
 def parse(hdir):
     """photo geom 清单：[(body_name, mesh_file, pos, quat, mat)] + mesh 资产表"""
     root = ET.parse(hdir / 'hand.xml').getroot()
-    assets = {m.get('name'): hdir / m.get('file')
+    meshdir = root.find('compiler').get('meshdir', '.')
+    def mesh_file(name):
+        source = hdir / meshdir / name
+        legacy = hdir / name
+        if source.is_file(): return source
+        if legacy.is_file(): return legacy
+        raise FileNotFoundError(source)
+    assets = {m.get('name'): mesh_file(m.get('file'))
               for m in root.findall('asset/mesh') if m.get('file')}
     out = []
     def walk(body):

@@ -14,6 +14,14 @@ URDF = ROOT / "assets/local/piperx/src/piper_mjlab/assets/agilex_piper_x/piper_x
 OUT_DIR = ROOT / "isaac/assets/piperx_right.usd"
 OUT_DIR.mkdir(parents=True, exist_ok=True)
 
+# The 5.1 importer has another API and USD hierarchy. Author the same canonical
+# layout consumed by our existing bakers from the pinned URDF, without Kit/GPU.
+from importlib.metadata import version
+if int(version('isaacsim').split('.')[0]) == 5:
+    from import_arm_physx51 import import_arm
+    import_arm(URDF, OUT_DIR)
+    raise SystemExit(0)
+
 from isaacsim import SimulationApp
 app = SimulationApp({"headless": True})
 

@@ -1,4 +1,4 @@
-"""PiperVLA gym 风格环境（Isaac Sim 6.2 + PhysX 物理）
+"""PiperVLA gym 风格环境（Isaac Sim 5.1/6.2 + PhysX 物理）
 
 用法:
     from isaac.env import PiperVLAEnv
@@ -45,7 +45,10 @@ class PiperVLAEnv:
     PHYS_STEPS_PER_ACTION = 10  # 240Hz physics / 24Hz control
     JNAMES = [f'joint{i}' for i in range(1, 7)]
 
-    def __init__(self, render_res=(224, 224), render=True):
+    def __init__(self, render_res=(224, 224), render=True, hand_control='gripper'):
+        if hand_control not in ('gripper', 'natural'):
+            raise ValueError('hand_control must be gripper or natural')
+        self.hand_control = hand_control
         self._requested_render=bool(render)
         import xml.etree.ElementTree as ET
         root = ET.parse(URDF_DIR / "piper_x.urdf").getroot()
@@ -61,6 +64,17 @@ class PiperVLAEnv:
         # 后加的极大坐标关节/运动学刚体不被解析（实测静默失效，2026-11-17）
         from isaacsim.core.api import SimulationContext
         self.sim = SimulationContext(stage_units_in_meters=1.0, physics_dt=1.0 / 240)
+        if self._desktop_gui:
+            from isaacsim.core.utils.viewports import set_camera_view
+            set_camera_view(eye=np.array([1.25,-1.3,1.25]), target=np.array([0.,.1,.8]))
+            physics_step = self.sim.step
+            self._desktop_steps = 0
+            def step_with_window(render=False):
+                if not self.app.is_running():
+                    raise KeyboardInterrupt
+                self._desktop_steps += 1
+                physics_step(render=render or self._desktop_steps % 4 == 0)
+            self.sim.step = step_with_window
         self.res = render_res
         self.rt_subframes = 16   # 渲染累积子帧（直播可调低提速，build_scene 静态图用 24）
         self.render_passes = 3     # 每次观测的渲染遍数（历史防黑屏；直播可用 1 提速 3 倍）
@@ -74,7 +88,10 @@ class PiperVLAEnv:
     # ---------- 引导 ----------
     def _boot_sim(self):
         from isaacsim import SimulationApp
-        cfg = {"headless": True,"disable_viewport_updates":not self._requested_render}
+        self._desktop_gui = os.environ.get('PIPER_GUI') == '1'
+        cfg = {"headless": not self._desktop_gui,
+               "disable_viewport_updates":not self._requested_render and not self._desktop_gui,
+               "fast_shutdown":False}
         # Optional version-check override; actual frame health is checked separately.
         # 仅显式设 ISAAC_RTX_BYPASS_DRIVER_CHECK=1 时启用，好驱动机器不受影响。
         if os.environ.get("ISAAC_RTX_BYPASS_DRIVER_CHECK") == '1':
@@ -89,10 +106,8 @@ class PiperVLAEnv:
         self.trimesh = trimesh; self.Rotation = Rotation
         self.ctx = omni.usd.get_context()
         from isaacsim.core.api import SimulationContext
-        from isaacsim.core.simulation_manager import SimulationManager
-        if SimulationManager.get_active_physics_engine() != 'physx':
-            if not SimulationManager.switch_physics_engine('physx'):
-                raise RuntimeError('This environment requires the PhysX backend')
+        from isaac.compat import require_physx
+        require_physx()
 
     # ---------- 场景 ----------
     def _build_scene(self):
@@ -220,9 +235,12 @@ class PiperVLAEnv:
         prim = self.stage.DefinePrim(f'/World/Arm_{side}', 'Xform')
         prim.GetReferences().AddReference(str(_arm_usd(side)))
         prim.GetVariantSets().GetVariantSet('Physics').SetVariantSelection('physx')
-        x = self.UsdGeom.Xformable(prim); x.ClearXformOpOrder()
-        x.AddTranslateOp().Set(self.Gf.Vec3d(*a['base_xyz_m']))
-        x.AddRotateXYZOp().Set(tuple(np.degrees(a['base_rpy_rad'])))
+        if prim.GetCustomDataByKey('piper_local_layout') == 'canonical_physx_v1':
+            raise RuntimeError('Outdated local arm asset: run bash isaac/run_local.sh build '
+                               'to migrate nested rigid bodies before starting physics.')
+        from isaac.compat import place_fixed_base
+        place_fixed_base(self.stage, prim, a['base_xyz_m'],
+                         self.Rotation.from_euler('xyz', a['base_rpy_rad']).as_matrix())
         joints = {}
         for j in self.JNAMES + ['gripper_joint1', 'gripper_joint2']:
             jp = self.stage.DefinePrim(f'/World/Arm_{side}/Physics/{j}')
@@ -293,7 +311,7 @@ class PiperVLAEnv:
         arm = self._arms[side]['prim']
         n_hit = 0
         for p in self.Usd.PrimRange(arm):
-            if 'gripper' not in p.GetName().lower():
+            if not any(name in ('gripper_base', 'gripper_link1', 'gripper_link2') for name in str(p.GetPath()).split('/')):
                 continue
             if p.IsA(self.UsdGeom.Imageable):
                 self.UsdGeom.Imageable(p).MakeInvisible()
@@ -369,7 +387,7 @@ class PiperVLAEnv:
                 rep.orchestrator.step(rt_subframes=self.rt_subframes)
                 self.app.update()
             d = np.array(self.ann_head.get_data())[..., :3]
-            if d.size == 0 or not np.isfinite(d.astype(np.float32)).any():
+            if d.ndim != 3 or d.shape[2] != 3 or not np.isfinite(d).all() or float(d.std()) < 2:
                 raise RuntimeError('empty frame')
         except Exception:
             self._render_dead = True
@@ -383,7 +401,7 @@ class PiperVLAEnv:
             self.rep.orchestrator.step(rt_subframes=self.rt_subframes)
             self.app.update()
         data = np.ascontiguousarray(np.array(self.ann_head.get_data())[..., :3])
-        if data.size == 0 or not np.isfinite(data.astype(np.float32)).any():
+        if data.ndim != 3 or data.shape[2] != 3 or not np.isfinite(data).all() or float(data.std()) < 2:
             print('[env] 渲染器运行中失效，降级为物理-only')
             self._render_dead = True
             return None
@@ -425,9 +443,10 @@ class PiperVLAEnv:
     # ---------- tensor 控制（Isaac 6.2 正统路径：runtime targets use the tensor API）----------
     def _init_views(self):
         from isaacsim.core.experimental.prims import Articulation, RigidPrim
+        from isaac.compat import require_dof_indices
         self._art = {s: Articulation(f'/World/Arm_{s}') for s in ('right', 'left')}
-        self._dof_idx = {s: {n: i for i, n in enumerate(self._art[s].dof_names)}
-                         for s in ('right', 'left')}
+        self._dof_idx = {s: require_dof_indices(self._art[s].dof_names,
+                         self.JNAMES + HAND_JOINTS, s) for s in ('right', 'left')}
         for s in ('right', 'left'):
             art = self._art[s]
             # 增益走 tensor API（USD 属性直写在 运行时不生效，默认 0）
@@ -440,9 +459,10 @@ class PiperVLAEnv:
             for name in HAND_JOINTS:
                 i = self._dof_idx[s][name]
                 k[i], d[i] = 30., 2.
-            for name in FROZEN:
-                i = self._dof_idx[s][name]
-                k[i], d[i] = 200., 20.
+            if self.hand_control == 'gripper':
+                for name in FROZEN:
+                    i = self._dof_idx[s][name]
+                    k[i], d[i] = 200., 20.
             art.set_dof_gains(k, d)
         self._rb = {'carrot': RigidPrim(str(self.carrot_prim.GetPath()))}
         self._hand_views = {s: {n: RigidPrim(str(p.GetPath()))
@@ -458,6 +478,8 @@ class PiperVLAEnv:
             for name, v in zip(self.JNAMES, q_arm):
                 tgt[idx[name]] = v
         if grip is not None:
+            if getattr(self, 'hand_control', 'gripper') == 'natural':
+                raise RuntimeError('Natural Manus control does not accept scalar gripper commands')
             hand = gripper_pose(grip) if side == 'right' and self._claw_mode else dict.fromkeys(HAND_JOINTS, 0.)
             for name, value in hand.items():
                 tgt[idx[name]] = value
@@ -483,6 +505,8 @@ class PiperVLAEnv:
 
     def set_claw_mode(self, enabled):
         """Physically constrain J1/J4/J9 during task; restore limits before home hand reset."""
+        if enabled and getattr(self, 'hand_control', 'gripper') == 'natural':
+            raise RuntimeError('Natural Manus control cannot enter gripper mode or freeze J1/J4/J9')
         art = self._art['right']
         names = list(FROZEN)
         ids = [self._dof_idx['right'][n] for n in names]
@@ -511,7 +535,7 @@ class PiperVLAEnv:
     def _dof_read(self, side, names):
         p = np.asarray(self._art[side].get_dof_positions().numpy()[0], dtype=np.float32)
         idx = self._dof_idx[side]
-        return np.array([p[idx[n]] if n in idx else 0.0 for n in names], dtype=np.float32)
+        return np.array([p[idx[n]] for n in names], dtype=np.float32)
 
     def _set_drive(self, side, q):
         self._targets(side, q_arm=q)
@@ -547,7 +571,12 @@ class PiperVLAEnv:
             n = art.num_dofs
             art.set_dof_positions(np.zeros((1, n), dtype=np.float32))
             art.set_dof_velocities(np.zeros((1, n), dtype=np.float32))
-            self._targets(side, q_arm=np.zeros(6), grip=0.0)
+            if self.hand_control == 'natural':
+                # Startup reset only; live hand control always uses position targets.
+                self._targets(side, q_arm=np.zeros(6))
+                self.command_hand(dict.fromkeys(HAND_JOINTS, 0.), side=side)
+            else:
+                self._targets(side, q_arm=np.zeros(6), grip=0.0)
         self._grip = 0.0
         self._claw_mode = False
         self._success_hold = 0
@@ -557,6 +586,8 @@ class PiperVLAEnv:
         return self.get_obs()
 
     def step(self, action, render=True):
+        if getattr(self, 'hand_control', 'gripper') == 'natural':
+            raise RuntimeError('Use separate arm and Manus targets in natural teleoperation')
         action = np.asarray(action, dtype=float)
         if action.shape != (7,) or not np.isfinite(action).all():
             raise ValueError('Action must contain seven finite values')
@@ -617,4 +648,5 @@ class PiperVLAEnv:
         return inside
 
     def close(self, exit_code=0):
-        self.app.close(exit_code=exit_code)
+        from isaac.compat import close_sim
+        close_sim(self.app, exit_code=exit_code)

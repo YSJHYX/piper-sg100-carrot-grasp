@@ -172,8 +172,8 @@ for side in ('right', 'left'):
     if side == 'right':
         hand_vis = [(n, m) for n, m in hand_vis if n != 'sg100/base_link']
         base = trimesh.load_mesh(hdir / 'meshes/base_link.STL', process=False)
-        base = trimesh.intersections.slice_mesh_plane(  # 平面切割去后伸件，底面平整无锯齿
-            base, [0, 0, 1.0], [0, 0, 0.0005], cap=False)
+        from isaac.mesh_compat import slice_no_cap
+        base = slice_no_cap(base, [0, 0, 1.0], [0, 0, 0.0005])
         from geometry import points as _gpts
         base.vertices = _gpts(hand_poses['base_link'], base.vertices)
         hand_vis.append(('sg100/base_trimmed', base))
@@ -242,7 +242,9 @@ for name, cam_path, res in (('head', '/World/Cam_head', (1280, 960)),
         rep.orchestrator.step(rt_subframes=24)
         app.update()
     data = np.array(ann.get_data())[..., :3]
-    Image.fromarray(data).save(f'/root/autodl-tmp/scene_{name}.png')
+    preview_dir = ROOT / 'outputs/local_scene'
+    preview_dir.mkdir(parents=True, exist_ok=True)
+    Image.fromarray(data).save(preview_dir / f'scene_{name}.png')
     a = data.astype(float)
     orange = (((a[..., 0] > a[..., 2] + 25) & (a[..., 0] > 70)) | ((a[..., 1] > a[..., 2] + 15) & (a[..., 1] > 60))).mean()
     cool = ((a[..., 2] > a[..., 0] + 10) & (a[..., 2] > 80)).mean()

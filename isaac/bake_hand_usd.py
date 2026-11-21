@@ -104,7 +104,8 @@ def bake(side, dst):
     for k, g in enumerate(bodies['base_link']['geoms']):
         mesh = meshes[g['mesh']]
         if side == 'right':
-            mesh = trimesh.intersections.slice_mesh_plane(mesh, [0, 0, 1.0], [0, 0, 0.0005], cap=False)
+            from mesh_compat import slice_no_cap
+            mesh = slice_no_cap(mesh, [0, 0, 1.0], [0, 0, 0.0005])
         add_mesh(stage, f'{palm.GetPath()}/geom_{k}', mesh, g, collide=True)
     spacer = trimesh.creation.cylinder(radius=0.023, height=SPACER_H, sections=32)
     add_mesh(stage, f'{palm.GetPath()}/spacer', spacer, {'pos': np.array([0, 0, -SPACER_H / 2]), 'quat': np.array([1., 0, 0, 0])}, collide=True)
@@ -172,6 +173,18 @@ def bake(side, dst):
         jp.GetPrim().CreateAttribute('drive:angular:physics:maxForce', Sdf.ValueTypeNames.Float).Set(1.5)
         jp.GetPrim().CreateAttribute('newton:velocityLimit', Sdf.ValueTypeNames.Float).Set(120.0)
 
+    # Canonical 5.1 assets and baked fingers both contain independent bodies
+    # below other rigid bodies. Preserve rest poses while breaking inheritance.
+    # This also migrates already generated v1 arms via the normal rebuild path.
+    from compat import reset_nested_rigid_bodies
+    asset = stage.GetPrimAtPath('/piper_x')
+    canonical = asset.GetCustomDataByKey('piper_local_layout') in ('canonical_physx_v1', 'canonical_physx_v2')
+    # Only the 5.1 canonical layer owns all link rest transforms. The 6.2
+    # importer uses composed layers; do not infer world poses from its physics
+    # overrides in isolation or migrate untested external asset layouts.
+    if canonical:
+        reset_nested_rigid_bodies(stage, asset)
+        asset.SetCustomDataByKey('piper_local_layout', 'canonical_physx_v2')
     stage.Save()
     print(f'{side}: 掌基并入法兰 + {len(prims)} 指节 + {len(joint_specs)} 关节 -> {phys}')
     # 验证：经顶层组合打开
@@ -179,6 +192,11 @@ def bake(side, dst):
     chk.GetDefaultPrim().GetVariantSets().GetVariantSet('Physics').SetVariantSelection('physx')
     names = {p.GetName() for p in chk.Traverse()}
     assert {'thumb_j1', 'thumb_link3', 'SG100'} <= names, '烘焙验证失败'
+    from compat import validate_rigid_body_joints
+    from gripper import JOINTS
+    if canonical:
+        validate_rigid_body_joints(chk, chk.GetDefaultPrim(),
+                                  [f'joint{i}' for i in range(1, 7)] + list(JOINTS))
     print(f'{side}: BAKE_OK')
 
 

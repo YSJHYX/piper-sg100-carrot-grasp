@@ -1,8 +1,23 @@
 # Project maintenance
 
+- Current user-authorized work (2026-11-21): natural Manus hand teleoperation in the
+  existing scene, with independent PiperX target-pose IK. No automatic grasp demo or
+  production collection batch. Default local run/teleop waits for explicit operator
+  input. Reuse manus-sg100-teleop/linux worker and sender without changing their mapping.
+- In natural mode all 11 hand joints follow the existing Linux retargeter: do not
+  enter gripper mode, freeze J1/J4/J9, auto-tighten/release, or apply scalar closure.
+  The old gripper rules below apply only to historical expert code/data.
+- Keep gravity and scene contacts enabled. Do not copy the standalone Manus Isaac
+  scene's zero gravity or disabled contacts. Use drives, never live qpos teleportation.
+- PiperX target marker edits/IK previews never move the arm; explicit Move is required.
+  Startup/stream recovery must not automatically start/resume a trajectory.
+- Natural mode must keep arm targets separate from all 11 hand targets and record
+  actual joint feedback separately from requested retargeter values.
+
+
 - Read README.md and docs/REVIEW_20261119.md for current evidence and limitations.
 - Scope: right PiperX + right SG100, simulation first. Do not operate real hardware.
-- Right hand mapping lives only in isaac/gripper.py. J1=90°, J9=180°, J4=0° throughout
+- Historical expert gripper mapping lives only in isaac/gripper.py. J1=90°, J9=180°, J4=0° throughout
   the task after conversion; restore the original hand only after returning home.
 - Use position targets for physics control. Do not teleport fingers or attach the carrot
   to fake a grasp. Rendering a recorded pose trace must be labelled as replay.
@@ -39,7 +54,7 @@
   current availability. Historical twenty-episode RGB belongs to
   outputs/offline_rgb2_32spp_20.
 
-- The active user-authorized batch adds thirty episodes 000020-000049 (fifty total).
+- The historical collection batch added thirty episodes 000020-000049 (fifty total).
   Read docs/COLLECTION50_TRANSPORT.md before changing its controller or data. Use the frozen
   collection_plan_000020_000049_transport_v3.json and separate config/collection50.json:
   X=[0.155,0.355], Y=[0.150,0.350] m, object yaw within +/-45 degrees. Keep

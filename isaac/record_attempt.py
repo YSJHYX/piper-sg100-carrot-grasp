@@ -30,7 +30,7 @@ def main():
     args.output.mkdir(parents=True, exist_ok=True)
     control_hashes={}
     if args.expert:
-        for name in ['isaac/record_attempt.py','isaac/env.py','isaac/secure_grip.py','isaac/episode_capture.py','isaac/gripper.py','isaac/task_geometry.py']:
+        for name in ['isaac/record_attempt.py','isaac/env.py','isaac/secure_grip.py','isaac/episode_capture.py','isaac/gripper.py','isaac/task_geometry.py','isaac/compat.py']:
             src=ROOT/name;dest=args.output/'provenance/source'/name;dest.parent.mkdir(parents=True,exist_ok=True);shutil.copy2(src,dest);control_hashes[name]=hashlib.sha256(src.read_bytes()).hexdigest()
     import isaac.env as env_module
     if args.scene_config is not None:env_module.CFG=json.loads(args.scene_config.read_text())
@@ -48,8 +48,8 @@ def main():
     exit_code = 0
     try:
         env.reset(randomize=args.randomize,seed=args.seed,pose_override=override)
-        from isaacsim.core.simulation_manager import SimulationManager
-        engine=SimulationManager.get_active_physics_engine()
+        from isaac.compat import physics_engine
+        engine=physics_engine()
         print('PHYSICS_ENGINE',engine,flush=True)
         paths = [str(p.GetPath()) for p in env.stage.Traverse() if p.HasAPI(UsdPhysics.RigidBodyAPI)]
         bodies = RigidPrim(paths)

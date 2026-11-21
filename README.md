@@ -1,79 +1,84 @@
-# PiperX + SG100 胡萝卜抓放仿真
+# PiperX + SG100：Manus 自然手遥操
 
-目标：右侧 PiperX 配 SG100 夹爪形态，抓取胡萝卜放入托盘并回位。左臂停泊。
-历史20条成功轨迹及两路32 SPP RGB均已完成，保留完整原始物理数据。当前按用户指定的新范围追加30条（编号000020～000049），采用0.98夹紧命令、试提和搬运滑移/转动监测，保持原放置高度；物理验收与图像导出完成分别记录。此前低位释放试验已排除并归档。训练格式转换由独立的piper-pi05-data-cleaning项目负责，π0.5训练尚未开始。
+当前开发目标：复用现有双臂、桌面、胡萝卜和托盘场景；右侧 SG100 由 Manus 手套控制，
+右侧 PiperX 接受末端目标位姿并通过 IK 运动。左臂保持停泊。仅仿真，不连接真实机器人。
+不执行自动抓放示例，不切换 gripper，不固定 J1/J4/J9，不自动闭合、收紧、释放或回位。
 
-当前追加批次见 [COLLECTION50_TRANSPORT](docs/COLLECTION50_TRANSPORT.md)：独立配置 `config/collection50.json`，X=[0.155,0.355]、Y=[0.150,0.350]米，朝向在±45°内。入口为 `isaac/collect_expanded30.py`，策略 `secure_transport_v3`；新RGB/视频输出为 `outputs/offline_rgb2_32spp_000020_000049_transport_v3`，历史20条输出保持在 `outputs/offline_rgb2_32spp_20`。首条完整流水线的实际耗时和北京时间关机余量写入新输出目录的 `first_episode_time_estimate.json`，不会自动关机。
+## 本机运行
 
-本次场景、数据字段、频率和复现命令见 [第一条专家轨迹](docs/EXPERT_000000.md)。
-追加五条的采集、核验和归档流程见 [批量采集](docs/EXPERT_BATCH_000001_000005.md)。
-
-## 当前入口
-
-- `isaac/env.py`：PhysX 动力学环境，右臂 7 维动作。
-- `isaac/gripper.py`：唯一的右手姿态和开合映射，单位为模型关节弧度。
-- `isaac/rebuild_assets.py`：统一重建手爪、关节帧、质量惯量和视觉网格。
-- `isaac/record_attempt.py`：物理运行，记录实际刚体世界位姿、手指角和任务阶段。
-- `isaac/render_attempt.py`：关闭物理后回放记录，输出 MP4。
-- `isaac/build_scene.py`：静态布局预览，不是抓取程序。
-- `tests/`：相机投影、夹爪约束、负轴方向和成功判定回归。
-
-旧抓取版本、重复探针、直接改写关节位置的旧直播和一次性补丁脚本已移出当前代码。
-历史保存在 Git 和容器 `/root/autodl-tmp/carrot-backups/`。历史实验假设不能当作已证明结论。
-
-## 右手约定
-
-J1～J11：`thumb_j1 thumb_j2 thumb_j3 index_j1 index_j2 index_j3
-middle_j1 middle_j2 little_j1 little_j2 little_j3`。
-第四根手指沿用资产名 `little`，不按中文名称重新排列。
-
-| 姿态（度） | J1 | J2 | J3 | J4 | J5 | J6 | J7 | J8 | J9 | J10 | J11 |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| 张开 | 90 | -150 | 0 | 0 | 0 | 0 | 0 | 0 | 180 | 0 | 0 |
-| 闭合参考 | 90 | -90 | 50 | 0 | 50 | 50 | 50 | 50 | 180 | 50 | 50 |
-
-先抬高获得净空，再缓慢进入夹爪形态。任务期间保持 J1=90°、J9=180°、J4=0°；
-释放后仍保持，回到起始工作位才恢复原手形。50°不是最终闭合上限。
-`closure=0` 张开，`0.5` 到达闭合参考，`1` 在模型限位内继续闭合。
-模型角不是 SDK 电机协议角，不要额外套一遍 SDK 的符号转换。
-位置目标固定不代表物理角度绝对不变，必须检查实际反馈。
-
-## 运行
-
-在项目根目录执行。原始资产需在 `assets/local/` 和 `assets/objects/`。
+已有本机资产与现有 `~/manus-sg100-teleop` 项目时，从桌面终端执行：
 
 ```bash
-source isaac/run_env.sh
-# 当前主机可显式尝试绕过版本检查；这不保证渲染可用。
-export ISAAC_RTX_BYPASS_DRIVER_CHECK=1
-$ENV_PYTHON isaac/rebuild_assets.py
-.venv/bin/python -m unittest discover -s tests -v
-$ENV_PYTHON isaac/record_attempt.py
-$ENV_PYTHON isaac/analyze_attempt.py
-$ENV_PYTHON isaac/render_attempt.py --stride 3 --samples 8
+cd ~/piper-sg100-carrot-grasp
+bash isaac/run_local.sh teleop-check
+bash isaac/run_local.sh teleop
 ```
 
-首次缺少臂 USD 时，先运行 `$ENV_PYTHON isaac/import_arm_usd.py`，再统一重建。
-视频依赖首次安装：`$ENV_PYTHON -m pip install -r requirements-video.txt`。
-输出在 `outputs/review_attempt/`：`scene.usdc`、`trace.npz`、`result.json`、阶段 JPG 和
-`gripper_attempt.mp4`。生成文件不进 Git。
-视频回放实际物理位姿，不把萝卜附着到手上，也不代表已完成 VLA 同步采集。
-失败尝试不能自动作为成功示范。
+`run --gui` 也已改为同一个交互入口，不再调用 `record_attempt.py`。
+复用 `isaaclab-heyman` 和 Manus 的 `linux/.venv`，无需安装新环境。
+启动前退出 MANUS Dashboard 和其他占用 dongle/UDP 的遥操程序。
 
-## API 与边界
+窗口出现后：
 
-`step([dx,dy,dz,droll,dpitch,dyaw,closure])`：米、弧度；24Hz 控制，240Hz 物理，每动作10步。
-这是本项目四返回值接口，尚不是完整 Gymnasium Env。
-观测：`qpos`（6臂关节＋夹爪命令）、`hand_qpos`（11个实测手关节）、
-`flange`（3维实测关节FK）、`head`（RGB，禁用或失败时为None）。腕部观测未接入。
-托盘为静态底板＋四壁碰撞体，开口可进入。成功需萝卜实际网格顶点位于实际托盘腔内（2mm接触容差），
-连续保持12个动作步。转接柱、碰撞网格为仿真近似；左臂不做本次抓取验收。
-本次检查和剩余问题见 `docs/REVIEW_20261119.md`；资产见 `docs/ASSETS.md`。
+1. 等待 `Glove input: LIVE`，按 **Enable hand** 接入自然手控制。启动时手部控制关闭。
+2. **Current pose** 填入当前法兰位姿。输入世界坐标 XYZ（米）和 XYZ 顺序 RPY（度），
+   按 **Fields -> marker**，再按 **1. Preview IK**、**2. Move arm**。
+3. 也可按 **Select marker**，用 Isaac 视口的平移/旋转工具拖动青色目标，再预览、执行。
+   只拖标记不会移动机械臂；输入框编辑后需提交到 marker。缩放标记会被拒绝。
+4. **STOP ARM** 保持当前关节目标；**Hold hand + arm** 停止手套接管并保持当前姿态目标。
+   保持位置目标不等于物理锁死。接触和外力仍会影响实际关节。
+5. 关闭窗口、按 **Close session** 或 Ctrl+C，启动器回收本次 SDK、IK 和 Isaac 进程。
 
-胡萝卜绿色叶片与六条数据的外观版本更新见 [外观修正](docs/APPEARANCE_GREEN_V2.md)。
+目标点是 **PiperX flange_link**，不是指尖或掌心 TCP。接触物体附近先用小幅位姿变化。
+IK 检查可达性与关节限位，使用连续六维关节目标及速度/加速度受限插值；尚无避障规划。
+场景重力与 PhysX 接触保持启用，跟踪误差持续过大时停止路径推进。
+手套 STALE/UNSYNCED/断流会保持最后有效手部目标、暂停机械臂并取消手套使能；
+恢复 LIVE 后需重新使能和重新预览机械臂目标，不会自动恢复路径。
 
-当前追加到20条的有界位置/朝向采集流程见 [COLLECTION20](docs/COLLECTION20.md)。本项目只交付未清洗的完整原始数据。
+## Manus 算法与参数
 
-20条物理轨迹的两路RGB、32 SPP离线渲染和断点续跑入口见 [OFFLINE_RGB2](docs/OFFLINE_RGB2.md)。此导出仅生成high和右腕RGB，保留原始数值记录，不改动原采集数据。
+直接启动既有 `manus-sg100-teleop/linux/isaac_worker.py` 与 `linux/manus_sender.py`。
+worker 使用现有 Hand、DirectMapper、HandIK、CollisionGuard，右手默认 coordinated pinch；
+不改写重定向算法，不重复执行 SDK 电机角转换。人体无名指对应模型 `little` 链。
+11 维具名弧度目标送入本场景的 PhysX 位置驱动，不经过标量 closure。
+异构手的自由度、限位与保护决定姿态差异；同一算法输出不保证真实接触下关节角完全重合。
 
-旧四视图RGB/深度、256 SPP输出和比较样例已按用户要求清理。原HDF5已原子压缩整理，全部物理数值和标定校验一致；scene、trace、采集manifest保持原字节。旧采集manifest中的传感器完成标记属于历史记录，当前存储状态以各轨迹的storage_manifest.json和registry为准，正式RGB以32 SPP导出目录为准。
+```bash
+# 保持 Linux 默认对指协调
+bash isaac/run_local.sh teleop --pinch-mode coordinated
+# 使用 Linux 自身的 original 映射分支
+bash isaac/run_local.sh teleop --pinch-mode original
+# 已有 sender 时，只启动原 IK worker 和本项目场景；不要同时运行第二个接收端
+bash isaac/run_local.sh teleop --sim-only
+# 修改项目位置或统一换通信端口
+bash isaac/run_local.sh teleop --manus-root /path/to/manus-sg100-teleop \
+  --angle-port 5105 --skeleton-port 5106 --command-port 5110
+```
+
+默认同机回环 UDP 5005/5006 接收原角度/骨架，5010 传具名关节目标。
+`teleop-check` 只验证 CPU 模型/FK/SDK ABI，不连接 USB/GPU；`teleop-dry-run` 只打印进程计划。
+`--headless --seconds 15` 可检查进程联通，保持默认关闭手控制，不自动生成动作。
+
+## 验证与记录
+
+```bash
+bash isaac/run_local.sh test
+```
+
+输出为 `outputs/teleop_*/`：`simulation.log`、`worker.log`、`sender.log`、
+`launch.json`（源码哈希）、`teleop_numeric.jsonl`（约20Hz命令/实测关节/时序/状态）。
+这是遥操诊断，未做同步 RGB、正式数采或训练格式导出；不会将未抓稳的尝试标记成成功。
+原始24/240Hz专家数据与已有RGB不被修改。本入口不调用原夹爪专家的14维闭合度导出。
+
+## 历史资产与数据
+
+资产构建仍使用 `bash isaac/run_local.sh build` 与 `isaac/rebuild_assets.py`。
+原夹爪隐藏且禁用其子树碰撞，SG100/物体/环境碰撞保留。5.1 使用已修复的 v2 刚体布局。
+
+历史自动抓放、50条追加计划和离线 RGB 的说明保留在以下文档中，不是本轮运行入口：
+
+- [本机环境](docs/LOCAL_UBUNTU.md)
+- [原审查记录](docs/REVIEW_20261119.md)
+- [历史专家数据](docs/EXPERT_000000.md)
+- [历史追加计划](docs/COLLECTION50_TRANSPORT.md)
+- [历史离线RGB](docs/OFFLINE_RGB2.md)

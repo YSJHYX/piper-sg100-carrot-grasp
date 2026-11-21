@@ -20,7 +20,7 @@ def main():
     result=json.loads((args.input/'result.json').read_text())
     from isaacsim import SimulationApp
     import os
-    cfg={'headless':True}
+    cfg={'headless':True,'fast_shutdown':False}
     if os.environ.get('ISAAC_RTX_BYPASS_DRIVER_CHECK')=='1':
         cfg['extra_args']=['--/rtx/verifyDriverVersion/enabled=false']
     app=SimulationApp(cfg)
@@ -119,6 +119,8 @@ def main():
         import traceback
         traceback.print_exc()
         raise
-    finally: app.close(exit_code=exit_code)
+    finally:
+        from isaac.compat import close_sim
+        close_sim(app, exit_code=exit_code)
 
 if __name__=='__main__': main()

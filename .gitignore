@@ -22,3 +22,6 @@ outputs/
 *.pyc
 
 datasets/
+
+# Local Ubuntu compatibility dependencies
+.local-deps/
