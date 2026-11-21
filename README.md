@@ -10,6 +10,7 @@
 
 ## 当前入口
 
+- `isaac/record_visionpro.py`：Vision Pro 低面数实时预览、纯物理遥操采集和高精度离线回放。见 [Vision Pro 遥操数采](docs/VISIONPRO_TELEOP.md)。
 - `isaac/env.py`：PhysX 动力学环境，右臂 7 维动作。
 - `isaac/gripper.py`：唯一的右手姿态和开合映射，单位为模型关节弧度。
 - `isaac/rebuild_assets.py`：统一重建手爪、关节帧、质量惯量和视觉网格。

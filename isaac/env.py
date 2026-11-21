@@ -45,8 +45,11 @@ class PiperVLAEnv:
     PHYS_STEPS_PER_ACTION = 10  # 240Hz physics / 24Hz control
     JNAMES = [f'joint{i}' for i in range(1, 7)]
 
-    def __init__(self, render_res=(224, 224), render=True):
+    def __init__(self, render_res=(224, 224), render=True, *, physics_only=False):
+        if physics_only and render:
+            raise ValueError('Physics-only launch requires render=False')
         self._requested_render=bool(render)
+        self._physics_only = physics_only
         import xml.etree.ElementTree as ET
         root = ET.parse(URDF_DIR / "piper_x.urdf").getroot()
         self.jlim = {j.get("name"): (float(j.find("limit").get("lower")),
@@ -74,11 +77,15 @@ class PiperVLAEnv:
     # ---------- 引导 ----------
     def _boot_sim(self):
         from isaacsim import SimulationApp
-        cfg = {"headless": True,"disable_viewport_updates":not self._requested_render}
+        cfg = {"headless": True, "disable_viewport_updates": not self._requested_render,
+               "extra_args": []}
+        if self._physics_only:
+            cfg["extra_args"].extend(["--/app/viewport/defaultViewportEnabled=false",
+                                       "--/app/renderer/enabled=false"])
         # Optional version-check override; actual frame health is checked separately.
         # 仅显式设 ISAAC_RTX_BYPASS_DRIVER_CHECK=1 时启用，好驱动机器不受影响。
         if os.environ.get("ISAAC_RTX_BYPASS_DRIVER_CHECK") == '1':
-            cfg["extra_args"] = ["--/rtx/verifyDriverVersion/enabled=false"]
+            cfg["extra_args"].append("--/rtx/verifyDriverVersion/enabled=false")
         self.app = SimulationApp(cfg)
         import omni.usd
         from pxr import Usd, UsdGeom, Gf, UsdPhysics, UsdShade, Sdf
@@ -554,9 +561,22 @@ class PiperVLAEnv:
         self._ik_state = {s: np.zeros(6) for s in ('right', 'left')}
         for _ in range(60):
             self.sim.step(render=False)
-        return self.get_obs()
+        return self.get_obs(render=self._requested_render)
 
-    def step(self, action, render=True):
+    def _solve_flange_ik(self, target, q0, *, max_nfev=40, rotation_weight=0.4):
+        from scipy.optimize import least_squares
+
+        lo, hi = np.asarray([self.jlim[j] for j in self.JNAMES]).T
+        q0 = np.clip(q0, lo + 1e-7, hi - 1e-7)
+
+        def residual(q):
+            flange = self._fk_flange('right', q)
+            return np.r_[flange[:3, 3] - target[:3, 3],
+                         (flange[:3, :3] - target[:3, :3]).ravel() * rotation_weight]
+
+        return least_squares(residual, q0, bounds=(lo, hi), max_nfev=max_nfev).x
+
+    def _apply_cartesian_delta(self, action, flange=None):
         action = np.asarray(action, dtype=float)
         if action.shape != (7,) or not np.isfinite(action).all():
             raise ValueError('Action must contain seven finite values')
@@ -566,28 +586,26 @@ class PiperVLAEnv:
         action[6] = np.clip(action[6], 0., 1.)
         dpos, drot, grip = action[:3], action[3:6], float(action[6])
         # IK：末端位姿增量 -> 关节目标（warm start）
-        from scipy.optimize import least_squares
         q0 = self._dof_read('right', self.JNAMES).astype(float)
-        q0 = np.clip(q0, [self.jlim[n][0]+1e-7 for n in self.JNAMES], [self.jlim[n][1]-1e-7 for n in self.JNAMES])
-        T0 = self._fk_flange('right', q0)
-        Tt = T0.copy()
+        if flange is None:
+            lo, hi = np.asarray([self.jlim[j] for j in self.JNAMES]).T
+            flange = self._fk_flange('right', np.clip(q0, lo + 1e-7, hi - 1e-7))
+        Tt = flange.copy()
         Tt[:3, 3] += dpos
         R = self.Rotation.from_euler('xyz', drot).as_matrix()
         Tt[:3, :3] = R @ Tt[:3, :3]
+        target = self._solve_flange_ik(Tt, q0)
+        self._ik_state['right'] = target
+        self._targets('right', q_arm=target, grip=grip)
+        self._grip = grip
+        return target
 
-        def residual(q):
-            T = self._fk_flange('right', q)
-            return np.concatenate([T[:3, 3] - Tt[:3, 3], (T[:3, :3] - Tt[:3, :3]).ravel() * 0.4])
-
-        lo = [self.jlim[k][0] for k in self.JNAMES]; hi = [self.jlim[k][1] for k in self.JNAMES]
-        sol = least_squares(residual, q0, bounds=(lo, hi), max_nfev=40)
-        self._ik_state['right'] = sol.x
-        self._targets('right', q_arm=sol.x, grip=grip)
-        self._grip = float(np.clip(grip, 0.0, 1.0))
+    def step(self, action, render=True):
+        target = self._apply_cartesian_delta(action)
         for _ in range(self.PHYS_STEPS_PER_ACTION):
             self.sim.step(render=False)
         obs = self.get_obs(render=render)
-        info = {'flange': self._fk_flange('right', sol.x)[:3, 3].tolist(), 'grip': self._grip}
+        info = {'flange': self._fk_flange('right', target)[:3, 3].tolist(), 'grip': self._grip}
         self._success_hold = self._success_hold + 1 if self.success() else 0
         done = self._success_hold >= 12
         info.update(success=done, inside_tray=self.success())

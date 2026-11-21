@@ -171,10 +171,13 @@ def numeric_audit(source, target=None):
 
 def discover(args):
     base = args.input.resolve()
-    registry = json.loads((base / 'registry.json').read_text())
-    registered = {int(r['episode_index']): r for r in registry['episodes']}
+    visionpro = getattr(args, 'visionpro', False)
+    registered = {}
+    if not visionpro:
+        registry = json.loads((base / 'registry.json').read_text())
+        registered = {int(r['episode_index']): r for r in registry['episodes']}
     candidates, ignored = {}, []
-    for sub in ('raw', 'pending20'):
+    for sub in (('raw',) if visionpro else ('raw', 'pending20')):
         for d in sorted((base / sub).glob('episode*')):
             try:
                 m = json.loads((d / 'manifest.json').read_text())
@@ -182,7 +185,10 @@ def discover(args):
                 if not args.start <= i < args.stop:
                     continue
                 r = json.loads((d / 'result.json').read_text())
-                if (d / 'rejected.json').exists() or not m.get('numeric_complete') or not r.get('task_success') or r.get('numeric_capture_failed'):
+                eligible = r.get('task_success')
+                if visionpro:
+                    eligible = r.get('capture_source') == 'visionpro' and m.get('result') == r and not m.get('sensor_complete')
+                if (d / 'rejected.json').exists() or not m.get('numeric_complete') or not eligible or r.get('numeric_capture_failed'):
                     ignored.append(str(d)); continue
                 if i in candidates:
                     raise RuntimeError(f'Duplicate completed episode {i}')
@@ -517,7 +523,8 @@ def render_episode(args,e,plan,stop_event):
 
 def main():
     ap=argparse.ArgumentParser(description=__doc__)
-    ap.add_argument('--input',type=Path,required=True,help='Dataset root containing registry.json, raw/ and pending20/')
+    ap.add_argument('--input',type=Path,required=True,help='Dataset root containing raw/ and (for experts) registry.json')
+    ap.add_argument('--visionpro', action='store_true', help='Replay completed Vision Pro recordings, including unsuccessful attempts')
     ap.add_argument('--output',type=Path,required=True)
     ap.add_argument('--spp',type=int,default=32)
     ap.add_argument('--high-roi',type=roi_arg,default='auto',help='auto audits all frames, or x0,y0,x1,y1')

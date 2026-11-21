@@ -28,22 +28,27 @@ class EpisodeCapture:
     @staticmethod
     def arr(v):return np.asarray(v.numpy()).copy()
 
-    def state(self):
+    def state(self, *, physics_only=False):
         states=[];vel=[];eff=[];targets=[];wrench=[];state14=[];action14=[]
         for side in self.sides:
             art=self.env._art[side];idx=self.env._dof_idx[side]
             q=self.arr(art.get_dof_positions())[0]
             dq=self.arr(art.get_dof_velocities())[0]
-            u=self.arr(art.get_dof_position_targets())[0]
             e=self.arr(art.get_dof_efforts())[0]
             f=self.arr(art.get_dof_projected_joint_forces())[0]
-            states.append(q);vel.append(dq);targets.append(u);eff.append(e);wrench.append(f)
+            states.append(q);vel.append(dq);eff.append(e);wrench.append(f)
+            if physics_only:
+                continue
+            u=self.arr(art.get_dof_position_targets())[0];targets.append(u)
             arm=[idx[n] for n in self.env.JNAMES];hand=[idx[n] for n in JOINTS]
             state14.extend([*q[arm],closure_from_hand(q[hand]) if side=='right' else 0.])
             action14.extend([*u[arm],closure_from_hand(u[hand]) if side=='right' else 0.])
-        return {'qpos':np.concatenate(states),'qvel':np.concatenate(vel),'command':np.concatenate(targets),
-                'actuator_effort':np.concatenate(eff),'projected_joint_force':np.concatenate(wrench),
-                'state14':np.asarray(state14,dtype=np.float32),'action14':np.asarray(action14,dtype=np.float32)}
+        state={'qpos':np.concatenate(states),'qvel':np.concatenate(vel),
+               'actuator_effort':np.concatenate(eff),'projected_joint_force':np.concatenate(wrench)}
+        if not physics_only:
+            state.update(command=np.concatenate(targets),state14=np.asarray(state14,dtype=np.float32),
+                         action14=np.asarray(action14,dtype=np.float32))
+        return state
 
     def capture(self,phase):
         p,q=self.bodies.get_world_poses();state=self.state()
@@ -62,11 +67,9 @@ class EpisodeCapture:
         for j in range(10):
             self.env.sim.step(render=False)
             p,q=self.bodies.get_world_poses()
-            raw=self.state()
-            self.micro.append({'qpos':raw['qpos'],'qvel':raw['qvel'],
-                               'actuator_effort':raw['actuator_effort'],
-                               'projected_joint_force':raw['projected_joint_force'],
-                               'positions':self.arr(p),'quaternions':self.arr(q)})
+            raw=self.state(physics_only=True)
+            raw.update(positions=self.arr(p),quaternions=self.arr(q))
+            self.micro.append(raw)
         self.tick_index+=1;self.capture(phase)
 
     def _collision_bounds(self):
@@ -122,7 +125,7 @@ class EpisodeCapture:
             f.create_dataset('raw/physics_240hz/timestamp',data=np.arange(1,n*10+1)/240.)
             f.create_dataset('phase',data=np.array([r['phase'].encode() for r in obs[:-1]]))
             f.create_dataset('terminal/state14',data=arrays['state14'][-1])
-        try:commit=subprocess.check_output(['git','rev-parse','HEAD'],cwd=out.parents[1],text=True).strip()
+        try:commit=subprocess.check_output(['git','rev-parse','HEAD'],cwd=Path(__file__).resolve().parent,text=True,stderr=subprocess.DEVNULL).strip()
         except Exception:commit='working-tree'
         from isaac.carrot_appearance import REVISION
         manifest={'appearance_version':REVISION,'episode_index':self.episode_index,'hdf5':h5path.name,'seed':self.seed,'utc_start':self.utc,'control_hz':24,'physics_hz':240,
