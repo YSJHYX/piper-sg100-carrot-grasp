@@ -48,6 +48,10 @@ class EpisodeCapture:
         if not physics_only:
             state.update(command=np.concatenate(targets),state14=np.asarray(state14,dtype=np.float32),
                          action14=np.asarray(action14,dtype=np.float32))
+            if hasattr(self.env, '_visionpro_hand_mode'):
+                state.update(hand_mode=int(self.env._visionpro_hand_mode),
+                             hand_closure_command=float(self.env._grip),
+                             teleop_control_valid=bool(getattr(self.env, '_visionpro_control_valid', False)))
         return state
 
     def capture(self,phase):
@@ -64,6 +68,10 @@ class EpisodeCapture:
         before=self.state()
         self.actions.append({'command':before['command'],'action14':before['action14'],
                              'phase':phase,'claw_mode':bool(self.env._claw_mode)})
+        if 'hand_mode' in before:
+            self.actions[-1].update(hand_mode=before['hand_mode'],
+                                    hand_closure_command=before['hand_closure_command'],
+                                    teleop_control_valid=before['teleop_control_valid'])
         for j in range(10):
             self.env.sim.step(render=False)
             p,q=self.bodies.get_world_poses()
@@ -101,6 +109,12 @@ class EpisodeCapture:
         right_offset=len(self.names['left']);idx=self.env._dof_idx['right']
         arrays['hand_qpos']=arrays['qpos'][:,[right_offset+idx[j] for j in JOINTS]]
         arrays['actions14']=np.stack([r['action14'] for r in acts]);arrays['commanded_qpos']=np.stack([r['command'] for r in acts])
+        hand_modes = 'hand_mode' in obs[0]
+        if hand_modes:
+            arrays['hand_mode']=np.array([r['hand_mode'] for r in obs],dtype=np.int32)
+            arrays['action_hand_mode']=np.array([r['hand_mode'] for r in acts],dtype=np.int32)
+            arrays['hand_closure_command']=np.array([r['hand_closure_command'] for r in acts])
+            arrays['teleop_control_valid']=np.array([r['teleop_control_valid'] for r in acts])
         np.savez_compressed(out/'trace.npz',**arrays)
         h5path=out/f'episode_{self.episode_index:06d}.hdf5'
         with h5py.File(h5path,'w') as f:
@@ -114,11 +128,17 @@ class EpisodeCapture:
             f.create_dataset('frame_index',data=np.arange(n,dtype=np.int64))
             f.create_dataset('task_index',data=np.zeros(n,dtype=np.int64))
             f.create_dataset('episode_index',data=np.full(n,self.episode_index,dtype=np.int64))
-            f.create_dataset('task_control_valid',data=arrays['claw_mode'][:-1])
+            f.create_dataset('task_control_valid',data=arrays['teleop_control_valid'] if hand_modes else arrays['claw_mode'][:-1])
             for k in ['qpos','qvel','command','actuator_effort','projected_joint_force','positions','quaternions','sim_time','wall_time_ns']:
                 f.create_dataset('raw/observations/'+k,data=arrays[k],compression='lzf')
             f.create_dataset('raw/actions/commanded_qpos',data=arrays['commanded_qpos'])
             f.create_dataset('raw/actions/claw_mode',data=np.array([r['claw_mode'] for r in acts]))
+            if hand_modes:
+                f.create_dataset('raw/observations/hand_mode',data=arrays['hand_mode'])
+                f.create_dataset('raw/actions/hand_mode',data=arrays['action_hand_mode'])
+                f.create_dataset('raw/actions/hand_closure_command',data=arrays['hand_closure_command'])
+                f.attrs['hand_mode_names']=json.dumps({1:'FREE',2:'HAND',3:'CLAW',5:'PINCH'})
+                f.attrs['action14_is_lossy_hand_projection']=True
             f.create_dataset('raw/observations/inside_tray',data=arrays['inside_tray'])
             for k in self.micro[0]:
                 f.create_dataset('raw/physics_240hz/'+k,data=np.stack([r[k] for r in self.micro]),compression='lzf')
@@ -140,5 +160,11 @@ class EpisodeCapture:
                   'effort_semantics':'get_dof_efforts: commanded actuator effort; get_dof_projected_joint_forces: solver feedback',
                   'rgb_provenance':'to be rendered at every recorded state with physics removed, no resimulation',
                   'collision_bounds_local':self.collision_bounds,'result':result}
+        if hand_modes:
+            manifest.update(hand_mode_names={1:'FREE',2:'HAND',3:'CLAW',5:'PINCH'},
+                            full_hand_state='raw/observations/qpos; joint names in dof_names_by_side',
+                            full_hand_action='raw/actions/commanded_qpos; model radians',
+                            legacy_14d_projection='Lossy projection onto the historical claw manifold; not a complete action/state for modes 1/2/3/5. Use full raw joints and per-action hand_mode.',
+                            hand_input='Biyi calibrated finger features; modes 3/5 share index_flexion')
         (out/'manifest.json').write_text(json.dumps(manifest,indent=2))
         (out/'scene_config.json').write_text(json.dumps(__import__('isaac.env',fromlist=['CFG']).CFG,indent=2))

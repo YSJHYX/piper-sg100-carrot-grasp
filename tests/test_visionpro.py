@@ -22,45 +22,20 @@ class VisionProTests(unittest.TestCase):
         wrist[0, 3] = 0.05
         wrist[:3, :3] = Rotation.from_euler('x', 0.4).as_matrix()
         yaw = Rotation.from_euler('z', 90, degrees=True).as_matrix()
-        action = capture.wrist_action(wrist, anchor, anchor, anchor, yaw, 2.0, 0.020)
+        action = capture.wrist_action(wrist, anchor, anchor, anchor, yaw, 2.0, 1.)
         np.testing.assert_allclose(action, [0, 0.10, 0, 0, 0.08, 0, 1], atol=1e-8)
 
-    def test_preview_is_driven_by_the_same_observation_that_is_saved(self):
-        class Logger:
-            def __init__(self):
-                self.observations = []
-
-            def tick(self, phase):
-                self.observations.append(dict(positions=[[1, 2, 3]],
-                                              quaternions=[[1, 0, 0, 0]], inside_tray=False))
-
-        env = SimpleNamespace(CTRL_HZ=24, JNAMES=(), _dof_read=lambda *args: (),
-                              _fk_flange=lambda *args: np.eye(4))
-        commands = []
-        env._apply_cartesian_delta = lambda action, flange: commands.append(action)
-        sent = []
-        streamer = SimpleNamespace(wait_for_sim_channel=lambda timeout: True, update_sim=lambda: sent.append(True))
-        poses = []
-        preview = SimpleNamespace(place=lambda *values: poses.append(values))
-        args = SimpleNamespace(axis_yaw_deg=0, translation_gain=1, max_seconds=1 / 24)
-        anchor = (1, 1, np.eye(4), 0.07)
-        with patch.object(capture, 'latest_wrist', return_value=(2, 2, np.eye(4), 0.07)):
-            result = capture.record(env, Logger(), streamer, preview, anchor, args, stop=lambda _: False)
-        self.assertEqual(result['termination'], 'time_limit')
-        self.assertEqual(len(commands), 1)
-        self.assertEqual(poses, [([[1, 2, 3]], [[1, 0, 0, 0]])])
-        self.assertEqual(sent, [True])
-
-    def test_tracking_loss_stops_before_another_physics_tick(self):
-        env = SimpleNamespace(CTRL_HZ=24, JNAMES=(), _dof_read=lambda *args: (),
-                              _fk_flange=lambda *args: np.eye(4))
-        args = SimpleNamespace(axis_yaw_deg=0, translation_gain=1, max_seconds=1)
-        stale = (1, 0, np.eye(4), 0.07)
-        streamer = SimpleNamespace(wait_for_sim_channel=lambda timeout: True)
-        with (patch.object(capture, 'latest_wrist', return_value=None),
-              patch.object(capture.time, 'monotonic_ns', return_value=capture.TRACKING_TIMEOUT_NS)):
-            result = capture.record(env, None, streamer, None, stale, args, stop=lambda _: False)
-        self.assertEqual(result['termination'], 'tracking_lost')
+    def test_tracking_frame_requires_fresh_valid_wrist(self):
+        tracking = SimpleNamespace(right_hand_valid=True, right=SimpleNamespace(wrist=np.eye(4)),
+                                   frame_sequence=7, received_monotonic_ns=1)
+        streamer = SimpleNamespace(get_latest=lambda: tracking)
+        with patch.object(capture.time, 'monotonic_ns', return_value=2):
+            self.assertEqual(capture.latest_wrist(streamer).sequence, 7)
+            tracking.right_hand_valid = False
+            self.assertIsNone(capture.latest_wrist(streamer))
+            tracking.right_hand_valid = True
+        with patch.object(capture.time, 'monotonic_ns', return_value=1+capture.TRACKING_TIMEOUT_NS):
+            self.assertIsNone(capture.latest_wrist(streamer))
 
     @unittest.skipUnless(importlib.util.find_spec('fast_simplification'), 'Preview decimator required')
     def test_preview_mesh_is_simplified_and_uses_measured_world_poses(self):
@@ -120,30 +95,20 @@ class VisionProTests(unittest.TestCase):
                 with self.assertRaisesRegex(RuntimeError, 'Validating replay source'):
                     render.discover(args)
 
-    def test_automatic_replay_waits_for_capture_to_publish_manifest(self):
+    def test_capture_cli_records_physics_without_launching_renderer(self):
         with tempfile.TemporaryDirectory() as output:
             base = Path(output)
             argv = ['record_visionpro.py', '--ip', '192.0.2.4', '--episode-index', '3',
-                    '--dataset', str(base / 'capture'), '--render-output', str(base / 'rgb')]
+                    '--dataset', str(base / 'capture')]
             with (patch.object(sys, 'argv', argv),
-                  patch.object(capture.subprocess, 'run') as run):
-                with self.assertRaisesRegex(RuntimeError, 'before publishing'):
-                    capture.main()
-                self.assertEqual(run.call_count, 1)
-                self.assertIn('--capture-worker', run.call_args.args[0])
-                run.reset_mock()
-
-                def execute(command, **kwargs):
-                    if '--capture-worker' in command:
-                        directory = base / 'capture/raw/episode_000003'
-                        directory.mkdir()
-                        (directory / 'manifest.json').write_text('{}')
-
-                run.side_effect = execute
+                  patch.object(capture, 'capture') as run):
                 capture.main()
-                self.assertEqual(run.call_count, 2)
-                self.assertIn('--visionpro', run.call_args.args[0])
-                self.assertIn(str(base / 'rgb'), run.call_args.args[0])
+                self.assertEqual(run.call_count, 1)
+                self.assertEqual(run.call_args.args[0].hand_mode, 1)
+                with patch.object(sys, 'argv', argv+['--render-output', str(base / 'rgb')]):
+                    with self.assertRaises(SystemExit) as error:
+                        capture.main()
+                    self.assertEqual(error.exception.code, 2)
 
 
 if __name__ == '__main__':

@@ -4,6 +4,11 @@
 - Scope: right PiperX + right SG100, simulation first. Do not operate real hardware.
 - Right hand mapping lives only in isaac/gripper.py. J1=90°, J9=180°, J4=0° throughout
   the task after conversion; restore the original hand only after returning home.
+- Vision Pro interactive sessions additionally support Biyi FREE/HAND/CLAW/PINCH
+  (keys 1/2/3/5). Their mode-specific targets replace the historical claw locks only
+  inside that session; expert collection keeps the original gripper contract.
+  Both arms start at the same base-relative pose, left remains parked. R starts
+  a raw physical episode, S saves and returns to READY; rendering is offline only.
 - Use position targets for physics control. Do not teleport fingers or attach the carrot
   to fake a grasp. Rendering a recorded pose trace must be labelled as replay.
 - Preserve finite model joint limits. A rendered grasp is not evidence of contact stability.
