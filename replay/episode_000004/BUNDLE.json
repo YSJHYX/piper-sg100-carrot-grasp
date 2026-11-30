@@ -38,8 +38,18 @@
     "replay/episode_000004/trace.npz": {
       "bytes": 1141314,
       "sha256": "7609dc10b1e2f70b2751011fc1ec5b66ce67508d4eb16db11d05d4b8e5488e17"
+    },
+    "replay/episode_000004/camera_rig.json": {
+      "bytes": 1290,
+      "sha256": "4918404f66f8a1465bf254af743c318b136ec9d43a336fb01334259a938cbac6"
+    },
+    "replay/episode_000004/camera_rig.lock.json": {
+      "bytes": 335,
+      "sha256": "9888609331bdb9a079670d52428a4d84585b6da97e978a947bf94a6fc46d4924"
     }
   },
   "raw_files_unchanged": true,
-  "portable_asset_resolution": "isaac/replay_io.py relocates project texture paths in memory; raw scene is immutable"
+  "portable_asset_resolution": "isaac/replay_io.py relocates project texture paths in memory; raw scene is immutable",
+  "original_capture_file_count": 8,
+  "camera_snapshot_origin": "Approved after capture, frozen as ancillary replay configuration; original eight files unchanged"
 }

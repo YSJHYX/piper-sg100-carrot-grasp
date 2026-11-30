@@ -90,3 +90,13 @@ outputs/episode4_kitchen_1600/
 导出的回放场景 39 个贴图引用全部定位到新副本，厨房独立资产的两个贴图均为可解析的相对路径。
 原始 8 个文件 SHA256 与本机录制目录一致，HDF5 的 1232 个观测和 12310 个物理子步核验通过。
 移植验证使用已有 Isaac 5.1；这是路径独立性检查，不代表已验证目标机器的 GPU/驱动。
+
+## 已锁定的相机预设
+
+最终机位预设 ID 为 `episode4_approved_front_inner_wrist_v1`。头部保持固定世界位姿，右腕使用固定法兰相对位姿。
+`config/replay_front_wrist.lock.json` 记录预设 SHA256；默认原图分辨率为 1600×1200，允许低分辨率检查而不改变机位。
+新 Vision Pro episode 开始录制时自动保存 `camera_rig.json` 和 `camera_rig.lock.json`。
+回放优先读取 episode 自带的快照，并核验其哈希；只有没有快照的历史数据才读取仓库预设。
+因此后来修改仓库配置不会改变已保存 episode 的机位。哈希不符会停止，不会静默换成另一组视角。
+本次随 episode4 添加的是采集后认可的机位快照，两份附加配置与八份原始文件一起由 BUNDLE.json 校验；
+原始 scene、trace、HDF5 和历史结果/manifest 均未修改。

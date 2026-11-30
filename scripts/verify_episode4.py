@@ -12,6 +12,6 @@ def main():
         digest=hashlib.sha256(path.read_bytes()).hexdigest()
         if digest!=item['sha256'] or path.stat().st_size!=item['bytes']:
             raise RuntimeError('Bundle mismatch: '+relative)
-    print(f"Verified {len(bundle['files'])} immutable episode files; {bundle['observations']} observations per camera")
+    print(f"Verified {len(bundle['files'])} bundle files; {bundle['observations']} observations per camera")
 
 if __name__=='__main__':main()

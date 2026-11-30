@@ -2,8 +2,8 @@
   "schema_version": 1,
   "description": "Fixed frontal table camera and flange-mounted right wrist camera; optical axes +X right +Y down +Z forward",
   "resolution_px": [
-    800,
-    600
+    1600,
+    1200
   ],
   "front": {
     "eye_world_m": [

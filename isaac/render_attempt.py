@@ -21,7 +21,7 @@ def main():
     ap.add_argument('--preview-frame',type=int,default=None)
     ap.add_argument('--benchmark-frames',type=int,default=0,help='Measure a short consecutive-frame run starting at --preview-frame')
     ap.add_argument('--samples',type=int,default=32)
-    ap.add_argument('--resolution',nargs=2,type=int,default=[800,600],metavar=('WIDTH','HEIGHT'),
+    ap.add_argument('--resolution',nargs=2,type=int,default=None,metavar=('WIDTH','HEIGHT'),
                     help='Native front/wrist PNG resolution; composed overview remains a preview')
     ap.add_argument('--camera-rig',choices=('front-wrist','overview-hand'),default='front-wrist')
     ap.add_argument('--scene-scale',type=float,default=1.,help='Visual-only task assembly scale about floor origin, kitchen preview only')
@@ -30,7 +30,7 @@ def main():
     ap.add_argument('--output',type=Path,help='Separate output directory; source recording stays unchanged')
     args=ap.parse_args()
     if args.stride < 1 or args.samples < 1: ap.error('--stride and --samples must be positive')
-    if any(v<160 or v>4096 or v%2 for v in args.resolution):
+    if args.resolution is not None and any(v<160 or v>4096 or v%2 for v in args.resolution):
         ap.error('--resolution dimensions must be even and between 160 and 4096')
     if args.benchmark_frames and (args.preview_frame is None or not 1<=args.benchmark_frames<=10):
         ap.error('--benchmark-frames needs --preview-frame and a count from 1 to 10')
@@ -43,7 +43,10 @@ def main():
     output.mkdir(parents=True,exist_ok=True)
     trace=np.load(args.input/'trace.npz')
     result=json.loads((args.input/'result.json').read_text())
-    from isaac.replay_io import sha256,atomic_json,prepare_plan,frame_complete,publish_frame,relocate_stage_assets
+    from isaac.replay_io import sha256,atomic_json,prepare_plan,frame_complete,publish_frame,relocate_stage_assets,load_camera_rig
+    camera_rig,camera_identity=load_camera_rig(args.input,ROOT)
+    if args.resolution is None:args.resolution=camera_rig['resolution_px']
+    print('CAMERA_PRESET',json.dumps(camera_identity),flush=True)
     stop=args.frame_stop if args.frame_stop is not None else len(trace['positions'])
     if not 0<=args.frame_start<stop<=len(trace['positions']):ap.error('Invalid frame range')
     if args.preview_frame is not None and not 0<=args.preview_frame<len(trace['positions']):ap.error('Invalid preview frame')
@@ -56,7 +59,7 @@ def main():
     if args.images_only:
         plan=dict(source_hashes={name:sha256(args.input/name) for name in ('scene.usdc','trace.npz')},
                   code_hashes={name:sha256(ROOT/'isaac'/name) for name in ('render_attempt.py','appearance.py','hand_appearance.py','replay_io.py')},
-                  camera=json.loads((ROOT/'config/replay_front_wrist.json').read_text()),
+                  camera=camera_rig,camera_identity=camera_identity,
                   appearance=args.appearance,scene_scale=args.scene_scale,resolution=args.resolution,
                   samples=args.samples,draft=args.draft,physics_recomputed=False)
         job_hash=prepare_plan(output,plan,args.resume)
@@ -131,7 +134,7 @@ def main():
         camera('/World/ReplayHand',[.65,.5,1.25],[.2,0,1.0])
         rig=None
         if args.camera_rig=='front-wrist':
-            rig=json.loads((ROOT/'config/replay_front_wrist.json').read_text())
+            rig=camera_rig
             front=rig['front']
             camera('/World/ReplayMain',front['eye_world_m'],front['target_world_m'])
             for name,spec in [('ReplayMain',front),('ReplayHand',rig['wrist_right'])]:
@@ -171,7 +174,7 @@ def main():
             centre=trace['positions'][i,ids].mean(axis=0)*args.scene_scale
             camera('/World/ReplayHand',centre+np.array([.25,.31,.20])*args.scene_scale,centre)
         def frame_metadata(i,imgs):
-            camera_metadata=dict(rig=rig,source_frame=i,visual_task_scale=args.scene_scale,
+            camera_metadata=dict(rig=rig,camera_identity=camera_identity,source_frame=i,visual_task_scale=args.scene_scale,
                 render_settings=dict(renderer='RayTracedLighting' if args.draft else 'PathTracing',spp=args.samples,denoiser=False,depth_of_field=False,motion_blur=False),cameras={})
             image_height,image_width=imgs[0].shape[:2]
             for name,view in [('cam_front','ReplayMain'),('cam_right_wrist','ReplayHand')]:

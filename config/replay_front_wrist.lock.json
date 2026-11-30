@@ -1,0 +1,6 @@
+{
+  "schema_version": 1,
+  "preset_id": "episode4_approved_front_inner_wrist_v1",
+  "sha256": "4918404f66f8a1465bf254af743c318b136ec9d43a336fb01334259a938cbac6",
+  "description": "Approved fixed front camera and constant flange-relative inboard right wrist camera, shifted 5 cm toward forearm; resolution does not change extrinsics"
+}

@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 import numpy as np
-from isaac.replay_io import prepare_plan,publish_frame,frame_complete,relocate_stage_assets
+from isaac.replay_io import prepare_plan,publish_frame,frame_complete,relocate_stage_assets,load_camera_rig,snapshot_camera_rig,sha256
 
 try:
     from pxr import Usd,UsdGeom,UsdShade,Sdf,Gf
@@ -29,6 +29,29 @@ class ReplayIOTests(unittest.TestCase):
             self.assertFalse(frame_complete(directory,'other'))
             (Path(directory)/'cam_right_wrist.png').write_bytes(b'incomplete')
             self.assertFalse(frame_complete(directory,'job'))
+
+    def test_episode_snapshot_wins_over_later_repository_changes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory);(root/'config').mkdir();episode=root/'episode';episode.mkdir()
+            config=root/'config/replay_front_wrist.json';config.write_text(json.dumps(dict(front=dict(eye=[0,1.85,1.85]))))
+            lock=root/'config/replay_front_wrist.lock.json'
+            lock.write_text(json.dumps(dict(preset_id='approved',sha256=sha256(config))))
+            identity=snapshot_camera_rig(episode,root)
+            config.write_text(json.dumps(dict(front=dict(eye=[9,9,9]))))
+            rig,loaded=load_camera_rig(episode,root)
+            self.assertEqual(rig['front']['eye'],[0,1.85,1.85])
+            self.assertEqual(loaded['sha256'],identity['sha256'])
+            self.assertEqual(loaded['origin'],'episode_snapshot')
+            with self.assertRaises(ValueError):load_camera_rig(root/'another_episode',root)
+
+    def test_tampered_episode_camera_is_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory);(root/'config').mkdir();episode=root/'episode';episode.mkdir()
+            config=root/'config/replay_front_wrist.json';config.write_text('{}')
+            (root/'config/replay_front_wrist.lock.json').write_text(json.dumps(dict(preset_id='approved',sha256=sha256(config))))
+            snapshot_camera_rig(episode,root)
+            (episode/'camera_rig.json').write_text('{"edited":true}')
+            with self.assertRaises(ValueError):load_camera_rig(episode,root)
 
     @unittest.skipUnless(Usd,'Existing USD SDK required')
     def test_legacy_absolute_texture_moves_to_checkout_even_when_old_file_exists(self):

@@ -226,3 +226,6 @@ ISAAC_RTX_BYPASS_DRIVER_CHECK=1 /home/khan/miniconda3/envs/isaaclab/bin/python -
 高清交互帧位于 `outputs/appearance_kitchen_v15_hq1600`。请查看 `cam_front.png`、
 `cam_right_wrist.png` 原图；`appearance_preview.png` 及短 MP4 是缩小的双视角排版预览。
 输出 `camera_rig.json` 保存原生分辨率对应的 K 和渲染参数，不更改固定外参或镜头视场角。
+
+当前相机预设已经锁定：新录制会保存机位及 SHA256，回放优先读取 episode 快照，
+已保存 episode 不受随后仓库配置编辑影响。参见 EPISODE4_PORTABLE_REPLAY.md 的“已锁定的相机预设”。

@@ -70,3 +70,30 @@ def publish_frame(directory,images,metadata,job_hash):
         Image.fromarray(array).save(temporary,format='PNG');temporary.replace(path)
         result['images'][name]=dict(sha256=sha256(path),resolution=[array.shape[1],array.shape[0]])
     atomic_json(directory/'frame.json',result)
+
+
+def load_camera_rig(episode,root):
+    """Prefer the immutable episode snapshot; reject edits that disagree with its lock."""
+    episode=Path(episode);root=Path(root)
+    snapshot=episode/'camera_rig.json'
+    if snapshot.is_file():
+        source=snapshot;lock_path=episode/'camera_rig.lock.json';origin='episode_snapshot'
+    else:
+        source=root/'config/replay_front_wrist.json'
+        lock_path=root/'config/replay_front_wrist.lock.json';origin='repository_preset'
+    lock=json.loads(lock_path.read_text())
+    if sha256(source)!=lock['sha256']:
+        raise ValueError(f'Camera rig hash mismatch: {source}; keep the approved snapshot intact')
+    rig=json.loads(source.read_text())
+    return rig,dict(origin=origin,preset_id=lock['preset_id'],sha256=lock['sha256'])
+
+
+def snapshot_camera_rig(destination,root):
+    """Save exactly the approved repository camera preset with a new capture."""
+    import shutil
+    destination=Path(destination);root=Path(root)
+    rig,identity=load_camera_rig(destination,root)
+    if identity['origin']!='repository_preset':raise FileExistsError('Capture already has a camera snapshot')
+    shutil.copyfile(root/'config/replay_front_wrist.json',destination/'camera_rig.json')
+    shutil.copyfile(root/'config/replay_front_wrist.lock.json',destination/'camera_rig.lock.json')
+    return identity

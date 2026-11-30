@@ -1,0 +1,51 @@
+{
+  "schema_version": 1,
+  "description": "Fixed frontal table camera and flange-mounted right wrist camera; optical axes +X right +Y down +Z forward",
+  "resolution_px": [
+    1600,
+    1200
+  ],
+  "front": {
+    "eye_world_m": [
+      0.0,
+      1.85,
+      1.85
+    ],
+    "target_world_m": [
+      0.0,
+      0.0,
+      0.792
+    ],
+    "horizontal_fov_deg": 60.0,
+    "roll_deg": 0.0
+  },
+  "wrist_right": {
+    "parent_path": "/World/Arm_right/flange_link",
+    "xyz_m": [
+      -0.3180649833377296,
+      -0.055529011843681156,
+      0.30615945644678716
+    ],
+    "rpy_rad": [
+      2.923180194488914,
+      1.266765099776257,
+      -2.888105028086983
+    ],
+    "horizontal_fov_deg": 78.0,
+    "source": "Virtual inboard wrist bracket, fixed relative to measured right flange; tuned for whole-hand framing",
+    "aim_note": "Inboard side view, same fixed rotation and FOV; shifted 5 cm toward the forearm along negative flange Z relative to v13",
+    "reference_target_world_m": [
+      0.19999839820009224,
+      0.030151316636351747,
+      1.0661130005987944
+    ],
+    "reference_frame": 0,
+    "reference_eye_world_m": [
+      -0.13000160179990777,
+      0.13015131663635174,
+      1.2461130005987944
+    ],
+    "forearm_shift_visual_m": 0.05
+  },
+  "visual_task_scale": 1.1
+}

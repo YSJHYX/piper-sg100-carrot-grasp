@@ -160,6 +160,8 @@ class PhysicsEpisodes:
         self.staging = Path(tempfile.mkdtemp(prefix=f'.episode_{self.index:06d}_', dir=raw))
         if not self.env.stage.Flatten().Export(str(self.staging / 'scene.usdc')):
             raise RuntimeError('Could not save the high-detail replay scene')
+        from isaac.replay_io import snapshot_camera_rig
+        self.camera_identity = snapshot_camera_rig(self.staging, ROOT)
         config_dir = self.staging / 'control_config'
         config_dir.mkdir()
         for path, name, digest in (
@@ -199,6 +201,7 @@ class PhysicsEpisodes:
             termination=termination, task_success=hold >= 12,
             capture_source=getattr(self.args, 'capture_source', 'visionpro'),
             operated_arms=getattr(self.args, 'arms', 'right'),
+            replay_camera_preset=self.camera_identity,
             expert_strategy='visionpro_biyi_hand_modes', hand_mode_events=self.events,
             hand_mapping=self.mapper.metadata, initial_hand_mode=self.events[0]['mode'],
             axis_yaw_deg=self.args.axis_yaw_deg, translation_gain=self.args.translation_gain,

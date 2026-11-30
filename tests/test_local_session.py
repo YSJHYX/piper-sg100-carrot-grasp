@@ -61,7 +61,7 @@ class LocalSessionTests(unittest.TestCase):
 
     @unittest.skipUnless(WRITER_PYTHON.exists(), 'Existing numeric writer Python required')
     def test_external_hdf5_writer_preserves_raw_physics_and_per_side_control_flags(self):
-        from test_visionpro_session import fixture
+        from tests.test_visionpro_session import fixture
         with tempfile.TemporaryDirectory() as directory:
             env,_,_,_,episodes,_,_,_ = fixture(Path(directory))
             env._numeric_writer_python=WRITER_PYTHON
@@ -77,6 +77,10 @@ class LocalSessionTests(unittest.TestCase):
                 episodes.logger.tick('tracking_hold')
                 self.assertTrue(episodes.save('operator_save'))
             saved=episodes.saved[0]
+            from isaac.replay_io import load_camera_rig
+            _,camera_identity=load_camera_rig(saved,ROOT)
+            saved_result=json.loads((saved/'result.json').read_text())
+            self.assertEqual(saved_result['replay_camera_preset']['sha256'],camera_identity['sha256'])
             code='''import h5py,numpy as np,json,sys
 from pathlib import Path
 p=Path(sys.argv[1]);m=json.loads((p/'manifest.json').read_text())

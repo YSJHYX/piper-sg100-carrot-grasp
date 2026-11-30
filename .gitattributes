@@ -1,0 +1,4 @@
+# Preserve the exact recorded bytes and camera lock hashes across checkouts.
+replay/episode_000004/** -text
+config/replay_front_wrist*.json text eol=lf
+*.sh text eol=lf
