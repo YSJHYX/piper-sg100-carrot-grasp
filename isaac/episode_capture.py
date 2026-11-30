@@ -52,6 +52,8 @@ class EpisodeCapture:
                 state.update(hand_mode=int(self.env._visionpro_hand_mode),
                              hand_closure_command=float(self.env._grip),
                              teleop_control_valid=bool(getattr(self.env, '_visionpro_control_valid', False)))
+                if hasattr(self.env, '_visionpro_valid_by_side'):
+                    state['control_valid_by_side'] = np.array([self.env._visionpro_valid_by_side[s] for s in self.sides])
         return state
 
     def capture(self,phase):
@@ -72,6 +74,8 @@ class EpisodeCapture:
             self.actions[-1].update(hand_mode=before['hand_mode'],
                                     hand_closure_command=before['hand_closure_command'],
                                     teleop_control_valid=before['teleop_control_valid'])
+            if 'control_valid_by_side' in before:
+                self.actions[-1]['control_valid_by_side'] = before['control_valid_by_side']
         for j in range(10):
             self.env.sim.step(render=False)
             p,q=self.bodies.get_world_poses()
@@ -98,7 +102,6 @@ class EpisodeCapture:
         return out
 
     def save(self,result,complete=True):
-        import h5py
         out=self.output;obs=self.observations;acts=self.actions;n=len(acts)
         if len(obs)!=n+1:raise RuntimeError('Observation/action alignment broken')
         arrays={k:np.stack([r[k] for r in obs]) for k in ['qpos','qvel','command','actuator_effort',
@@ -108,6 +111,7 @@ class EpisodeCapture:
                       claw_mode=np.array([r['claw_mode'] for r in obs]),inside_tray=np.array([r['inside_tray'] for r in obs]))
         right_offset=len(self.names['left']);idx=self.env._dof_idx['right']
         arrays['hand_qpos']=arrays['qpos'][:,[right_offset+idx[j] for j in JOINTS]]
+        arrays['action_claw_mode']=np.array([r['claw_mode'] for r in acts])
         arrays['actions14']=np.stack([r['action14'] for r in acts]);arrays['commanded_qpos']=np.stack([r['command'] for r in acts])
         hand_modes = 'hand_mode' in obs[0]
         if hand_modes:
@@ -115,36 +119,14 @@ class EpisodeCapture:
             arrays['action_hand_mode']=np.array([r['hand_mode'] for r in acts],dtype=np.int32)
             arrays['hand_closure_command']=np.array([r['hand_closure_command'] for r in acts])
             arrays['teleop_control_valid']=np.array([r['teleop_control_valid'] for r in acts])
+            if 'control_valid_by_side' in acts[0]:
+                arrays['control_valid_by_side']=np.stack([r['control_valid_by_side'] for r in acts])
         np.savez_compressed(out/'trace.npz',**arrays)
         h5path=out/f'episode_{self.episode_index:06d}.hdf5'
-        with h5py.File(h5path,'w') as f:
-            f.attrs.update(sim=True,compress=False,fps=24.,episode_index=self.episode_index,complete=False,
-                           task='Pick up the carrot with the right gripper and place it inside the basket.')
-            f.attrs['numeric_complete']=bool(complete)
-            f.attrs['expert_strategy']=result.get('expert_strategy','baseline')
-            f.create_dataset('observations/qpos',data=arrays['state14'][:-1])
-            f.create_dataset('action',data=arrays['actions14'])
-            f.create_dataset('timestamp',data=arrays['sim_time'][:-1])
-            f.create_dataset('frame_index',data=np.arange(n,dtype=np.int64))
-            f.create_dataset('task_index',data=np.zeros(n,dtype=np.int64))
-            f.create_dataset('episode_index',data=np.full(n,self.episode_index,dtype=np.int64))
-            f.create_dataset('task_control_valid',data=arrays['teleop_control_valid'] if hand_modes else arrays['claw_mode'][:-1])
-            for k in ['qpos','qvel','command','actuator_effort','projected_joint_force','positions','quaternions','sim_time','wall_time_ns']:
-                f.create_dataset('raw/observations/'+k,data=arrays[k],compression='lzf')
-            f.create_dataset('raw/actions/commanded_qpos',data=arrays['commanded_qpos'])
-            f.create_dataset('raw/actions/claw_mode',data=np.array([r['claw_mode'] for r in acts]))
-            if hand_modes:
-                f.create_dataset('raw/observations/hand_mode',data=arrays['hand_mode'])
-                f.create_dataset('raw/actions/hand_mode',data=arrays['action_hand_mode'])
-                f.create_dataset('raw/actions/hand_closure_command',data=arrays['hand_closure_command'])
-                f.attrs['hand_mode_names']=json.dumps({1:'FREE',2:'HAND',3:'CLAW',5:'PINCH'})
-                f.attrs['action14_is_lossy_hand_projection']=True
-            f.create_dataset('raw/observations/inside_tray',data=arrays['inside_tray'])
-            for k in self.micro[0]:
-                f.create_dataset('raw/physics_240hz/'+k,data=np.stack([r[k] for r in self.micro]),compression='lzf')
-            f.create_dataset('raw/physics_240hz/timestamp',data=np.arange(1,n*10+1)/240.)
-            f.create_dataset('phase',data=np.array([r['phase'].encode() for r in obs[:-1]]))
-            f.create_dataset('terminal/state14',data=arrays['state14'][-1])
+        from isaac.raw_writer import write_capture
+        write_capture(h5path, arrays, self.micro, dict(episode_index=self.episode_index,
+                      complete=complete, expert_strategy=result.get('expert_strategy','baseline')),
+                      python=getattr(self.env, '_numeric_writer_python', None))
         try:commit=subprocess.check_output(['git','rev-parse','HEAD'],cwd=Path(__file__).resolve().parent,text=True,stderr=subprocess.DEVNULL).strip()
         except Exception:commit='working-tree'
         from isaac.carrot_appearance import REVISION

@@ -23,7 +23,7 @@ sys.path.insert(0, str(ROOT))
 from isaac.episode_capture import EpisodeCapture
 from isaac.gripper import BIYI_MODES, BiyiHandMapper, JOINTS, slew_pose
 from isaac.secure_grip import smooth_progress
-from isaac.visionpro_preview import VisionProPreview
+from isaac.visionpro_preview import DEFAULT_PLACEMENT, VisionProPreview
 
 TRACKING_TIMEOUT_NS = 250_000_000
 
@@ -36,22 +36,22 @@ class TrackingFrame:
     hand: object
 
 
-def latest_wrist(streamer):
+def latest_wrist(streamer, side='right', *, timeout_ns=TRACKING_TIMEOUT_NS):
     tracking = streamer.get_latest()
-    if (tracking is None or not tracking.right_hand_valid or tracking.right is None
-            or tracking.frame_sequence is None):
+    if (tracking is None or not getattr(tracking, side + '_hand_valid', False)
+            or getattr(tracking, side, None) is None or tracking.frame_sequence is None):
         return None
     received_ns = tracking.received_monotonic_ns
-    if received_ns is None or not 0 <= time.monotonic_ns() - received_ns < TRACKING_TIMEOUT_NS:
+    if received_ns is None or not 0 <= time.monotonic_ns() - received_ns < timeout_ns:
         return None
-    wrist = np.asarray(tracking.right.wrist, dtype=float)
+    wrist = np.asarray(getattr(tracking, side).wrist, dtype=float)
     if (wrist.shape != (4, 4) or not np.isfinite(wrist).all()
             or not np.allclose(wrist[3], [0, 0, 0, 1], atol=1e-5)):
         return None
     rotation = wrist[:3, :3]
     if not np.allclose(rotation.T @ rotation, np.eye(3), atol=1e-3) or np.linalg.det(rotation) <= 0:
         return None
-    return TrackingFrame(tracking.frame_sequence, received_ns, wrist, tracking.right)
+    return TrackingFrame(tracking.frame_sequence, received_ns, wrist, getattr(tracking, side))
 
 
 def wrist_action(wrist, wrist_anchor, flange, flange_anchor, basis, gain, closure):
@@ -83,9 +83,12 @@ def prepare_open_gripper(env, mapper, mode=1):
             env._targets(side, q_arm=initial[side] + smooth_progress(tick / 480) * (target-initial[side]))
         env.sim.step(render=False)
     for side in initial:
+        if hasattr(env, 'hold_until'):
+            env.hold_until(side, target, tol=np.deg2rad(2), max_steps=720)
         actual = env._dof_read(side, env.JNAMES)
         if np.max(np.abs(actual-target)) > np.deg2rad(3):
-            raise RuntimeError(side + ' arm did not reach the common startup pose')
+            raise RuntimeError(side + ' arm did not reach the common startup pose: actual='+
+                               str(actual.tolist())+' target='+str(target.tolist()))
     hands = {s: env.hand_positions(s).astype(float) for s in initial}
     opened = {s: np.array(list(mapper.neutral(mode, env.hand_limits[s]).values())) for s in initial}
     for tick in range(1, 961):
@@ -193,7 +196,9 @@ class PhysicsEpisodes:
                 break
             hold += 1
         result = dict(
-            termination=termination, task_success=hold >= 12, capture_source='visionpro',
+            termination=termination, task_success=hold >= 12,
+            capture_source=getattr(self.args, 'capture_source', 'visionpro'),
+            operated_arms=getattr(self.args, 'arms', 'right'),
             expert_strategy='visionpro_biyi_hand_modes', hand_mode_events=self.events,
             hand_mapping=self.mapper.metadata, initial_hand_mode=self.events[0]['mode'],
             axis_yaw_deg=self.args.axis_yaw_deg, translation_gain=self.args.translation_gain,
@@ -202,7 +207,9 @@ class PhysicsEpisodes:
             recording_wall_seconds=(logger.observations[-1]['wall_time_ns']-logger.observations[0]['wall_time_ns'])*1e-9,
             control_source_sha256={
                 name: hashlib.sha256((ROOT / 'isaac' / name).read_bytes()).hexdigest()
-                for name in ('record_visionpro.py', 'visionpro_preview.py', 'env.py', 'episode_capture.py', 'gripper.py')
+                for name in ('record_visionpro.py', 'visionpro_preview.py', 'env.py', 'episode_capture.py', 'gripper.py',
+                             'teleop_visionpro.py', 'avp_bridge.py', 'avp_client.py', 'piperx_ik.py', 'raw_writer.py')
+                if (ROOT / 'isaac' / name).is_file()
             })
         logger.save(result)
         (self.staging / 'result.json').write_text(json.dumps(result, indent=2)+'\n')
@@ -388,7 +395,7 @@ def main():
     parser.add_argument('--hand-calibration', type=Path, help='Your Biyi schema-v3 hand calibration YAML')
     parser.add_argument('--translation-gain', type=float, default=1.0)
     parser.add_argument('--axis-yaw-deg', type=float, default=0.0)
-    parser.add_argument('--preview-pose', nargs=4, type=float, default=[0.0, 0.65, -1.15, 0.0],
+    parser.add_argument('--preview-pose', nargs=4, type=float, default=list(DEFAULT_PLACEMENT),
                         metavar=('X', 'Y', 'Z', 'YAW_DEG'))
     parser.add_argument('--preview-triangles', type=int, default=300)
     parser.add_argument('--max-seconds', type=float, default=90., help='Maximum simulated seconds per episode, then save')

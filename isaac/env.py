@@ -45,13 +45,16 @@ class PiperVLAEnv:
     PHYS_STEPS_PER_ACTION = 10  # 240Hz physics / 24Hz control
     JNAMES = [f'joint{i}' for i in range(1, 7)]
 
-    def __init__(self, render_res=(224, 224), render=True, *, physics_only=False):
+    def __init__(self, render_res=(224, 224), render=True, *, physics_only=False, gui=False):
         if physics_only and render:
             raise ValueError('Physics-only launch requires render=False')
         self._requested_render=bool(render)
         self._physics_only = physics_only
+        self._gui = bool(gui)
         import xml.etree.ElementTree as ET
         root = ET.parse(URDF_DIR / "piper_x.urdf").getroot()
+        if root.get('name') != 'piper_x':
+            raise ValueError('Expected the pinned PiperX URDF, refusing another robot model')
         self.jlim = {j.get("name"): (float(j.find("limit").get("lower")),
                                      float(j.find("limit").get("upper")))
                      for j in root.findall("joint") if j.find("limit") is not None and j.get("name") in self.JNAMES}
@@ -77,7 +80,8 @@ class PiperVLAEnv:
     # ---------- 引导 ----------
     def _boot_sim(self):
         from isaacsim import SimulationApp
-        cfg = {"headless": True, "disable_viewport_updates": not self._requested_render,
+        cfg = {"headless": not self._gui,
+               "disable_viewport_updates": not (self._requested_render or self._gui),
                "extra_args": []}
         if self._physics_only:
             cfg["extra_args"].extend(["--/app/viewport/defaultViewportEnabled=false",
@@ -97,7 +101,8 @@ class PiperVLAEnv:
         self.ctx = omni.usd.get_context()
         from isaacsim.core.api import SimulationContext
         from isaacsim.core.simulation_manager import SimulationManager
-        if SimulationManager.get_active_physics_engine() != 'physx':
+        # Isaac 5.1 has a single PhysX backend and no engine-switching methods.
+        if hasattr(SimulationManager, 'get_active_physics_engine') and SimulationManager.get_active_physics_engine() != 'physx':
             if not SimulationManager.switch_physics_engine('physx'):
                 raise RuntimeError('This environment requires the PhysX backend')
 
@@ -233,6 +238,13 @@ class PiperVLAEnv:
         joints = {}
         for j in self.JNAMES + ['gripper_joint1', 'gripper_joint2']:
             jp = self.stage.DefinePrim(f'/World/Arm_{side}/Physics/{j}')
+            # Isaac 5.1's native URDF importer defaults to acceleration drives.
+            # This controller's 4000/400 gains were tuned for FORCE drives.
+            # Configure the referenced runtime scene before play, preserving
+            # source masses, finite joint limits and URDF effort limits.
+            drive = self.UsdPhysics.DriveAPI(jp, 'angular')
+            if drive and drive.GetTypeAttr().Get() == 'acceleration':
+                drive.GetTypeAttr().Set('force')
             joints[j] = jp
         return {'prim': prim, 'joints': joints, 'base': a['base_xyz_m'], 'rpy': a['base_rpy_rad']}
 
@@ -299,8 +311,13 @@ class PiperVLAEnv:
         """PiperX URDF 自带夹爪与 SG100 冲突：隐藏 + 关碰撞（关节保留不驱动）"""
         arm = self._arms[side]['prim']
         n_hit = 0
+        # Native 5.1 collision meshes may be instance proxies. Deinstance only
+        # the superseded Piper gripper so its individual colliders can be disabled.
+        for p in list(self.Usd.PrimRange(arm)):
+            if 'gripper' in str(p.GetPath()).lower() and p.IsInstance():
+                p.SetInstanceable(False)
         for p in self.Usd.PrimRange(arm):
-            if 'gripper' not in p.GetName().lower():
+            if not any('gripper' in str(part).lower() for part in p.GetPath().GetPrefixes()):
                 continue
             if p.IsA(self.UsdGeom.Imageable):
                 self.UsdGeom.Imageable(p).MakeInvisible()
@@ -465,7 +482,8 @@ class PiperVLAEnv:
             for name, v in zip(self.JNAMES, q_arm):
                 tgt[idx[name]] = v
         if grip is not None:
-            hand = gripper_pose(grip) if side == 'right' and self._claw_mode else dict.fromkeys(HAND_JOINTS, 0.)
+            mode = self._claw_mode if side == 'right' else getattr(self, '_left_claw_mode', False)
+            hand = gripper_pose(grip) if mode else dict.fromkeys(HAND_JOINTS, 0.)
             for name, value in hand.items():
                 tgt[idx[name]] = value
         art.set_dof_position_targets(tgt[None])
@@ -481,28 +499,33 @@ class PiperVLAEnv:
             raise ValueError('Expected eleven finite hand targets')
         tgt = np.asarray(self._art[side].get_dof_position_targets().numpy())[0].copy()
         values = dict(values)
-        if side == 'right' and self._claw_mode:
+        mode = self._claw_mode if side == 'right' else getattr(self, '_left_claw_mode', False)
+        if mode:
             values.update(FROZEN)
         for name, value in values.items():
             lo, hi = self.hand_limits[side][name]
             tgt[self._dof_idx[side][name]] = np.clip(value, lo, hi)
         self._art[side].set_dof_position_targets(tgt[None])
 
-    def set_claw_mode(self, enabled):
+    def set_claw_mode(self, enabled, side='right'):
         """Physically constrain J1/J4/J9 during task; restore limits before home hand reset."""
-        art = self._art['right']
+        art = self._art[side]
         names = list(FROZEN)
-        ids = [self._dof_idx['right'][n] for n in names]
+        ids = [self._dof_idx[side][n] for n in names]
         if enabled:
-            actual = self._dof_read('right', names)
+            actual = self._dof_read(side, names)
             target = np.array([FROZEN[n] for n in names])
             if np.max(np.abs(actual-target)) > np.deg2rad(2.):
-                raise RuntimeError('Hand conversion did not reach frozen joint targets')
+                raise RuntimeError(f'{side} hand conversion did not reach frozen targets: '
+                                   f'actual_deg={np.degrees(actual).tolist()}, target_deg={np.degrees(target).tolist()}')
             art.set_dof_limits(lower=target[None], upper=target[None], dof_indices=ids)
         else:
-            lim = [self.hand_limits['right'][n] for n in names]
+            lim = [self.hand_limits[side][n] for n in names]
             art.set_dof_limits(lower=[[r[0] for r in lim]], upper=[[r[1] for r in lim]], dof_indices=ids)
-        self._claw_mode = bool(enabled)
+        if side == 'right':
+            self._claw_mode = bool(enabled)
+        else:
+            self._left_claw_mode = bool(enabled)
 
     def hold_until(self, side, q_des, grip=None, tol=0.04, max_steps=400):
         # Bounded position target; do not integrate error into a blocked joint.
@@ -532,6 +555,7 @@ class PiperVLAEnv:
     def reset(self, randomize=False, seed=None, pose_override=None):
         rng = np.random.default_rng(seed)
         self._claw_mode = False
+        self._left_claw_mode = False
         self.sim.stop()
         # 胡萝卜/托盘位姿（stop 状态下直写，play 时重新解析读取）
         from isaac.task_geometry import sample_layout, horizontal_carrot_rotation
@@ -563,20 +587,15 @@ class PiperVLAEnv:
             self.sim.step(render=False)
         return self.get_obs(render=self._requested_render)
 
-    def _solve_flange_ik(self, target, q0, *, max_nfev=40, rotation_weight=0.4):
-        from scipy.optimize import least_squares
+    def _solve_flange_ik(self, target, q0, *, max_nfev=40, rotation_weight=0.4, side='right',
+                         max_joint_step=None, diagnostics=None):
+        from isaac.piperx_ik import solve_flange
+        return solve_flange(lambda q: self._fk_flange(side,q), target,q0,
+                            [self.jlim[j] for j in self.JNAMES],
+                            max_nfev=max_nfev, rotation_weight=rotation_weight,
+                            max_joint_step=max_joint_step, diagnostics=diagnostics)
 
-        lo, hi = np.asarray([self.jlim[j] for j in self.JNAMES]).T
-        q0 = np.clip(q0, lo + 1e-7, hi - 1e-7)
-
-        def residual(q):
-            flange = self._fk_flange('right', q)
-            return np.r_[flange[:3, 3] - target[:3, 3],
-                         (flange[:3, :3] - target[:3, :3]).ravel() * rotation_weight]
-
-        return least_squares(residual, q0, bounds=(lo, hi), max_nfev=max_nfev).x
-
-    def _apply_cartesian_delta(self, action, flange=None):
+    def _apply_cartesian_delta(self, action, flange=None, *, side='right'):
         action = np.asarray(action, dtype=float)
         if action.shape != (7,) or not np.isfinite(action).all():
             raise ValueError('Action must contain seven finite values')
@@ -586,18 +605,24 @@ class PiperVLAEnv:
         action[6] = np.clip(action[6], 0., 1.)
         dpos, drot, grip = action[:3], action[3:6], float(action[6])
         # IK：末端位姿增量 -> 关节目标（warm start）
-        q0 = self._dof_read('right', self.JNAMES).astype(float)
+        q0 = self._dof_read(side, self.JNAMES).astype(float)
         if flange is None:
             lo, hi = np.asarray([self.jlim[j] for j in self.JNAMES]).T
-            flange = self._fk_flange('right', np.clip(q0, lo + 1e-7, hi - 1e-7))
+            flange = self._fk_flange(side, np.clip(q0, lo + 1e-7, hi - 1e-7))
         Tt = flange.copy()
         Tt[:3, 3] += dpos
         R = self.Rotation.from_euler('xyz', drot).as_matrix()
         Tt[:3, :3] = R @ Tt[:3, :3]
-        target = self._solve_flange_ik(Tt, q0)
-        self._ik_state['right'] = target
-        self._targets('right', q_arm=target, grip=grip)
-        self._grip = grip
+        diagnostic = {}
+        target = self._solve_flange_ik(Tt, q0, side=side,
+            max_joint_step=getattr(self, '_teleop_joint_step', None), diagnostics=diagnostic)
+        if not hasattr(self, '_ik_diagnostics'):
+            self._ik_diagnostics = {}
+        self._ik_diagnostics[side] = diagnostic
+        self._ik_state[side] = target
+        self._targets(side, q_arm=target, grip=grip)
+        if side == 'right':
+            self._grip = grip
         return target
 
     def step(self, action, render=True):
@@ -623,6 +648,22 @@ class PiperVLAEnv:
     def carrot_pos(self):
         return np.asarray(self._rb['carrot'].get_world_poses()[0].numpy())[0].copy()
 
+    def carrot_pose(self):
+        return tuple(np.asarray(value.numpy())[0].copy() for value in self._rb['carrot'].get_world_poses())
+
+    def reset_carrot(self, position, orientation):
+        """Between-episode scene reset only; never used to simulate a grasp."""
+        position, orientation = np.asarray(position,dtype=float), np.asarray(orientation,dtype=float)
+        if (position.shape != (3,) or orientation.shape != (4,)
+                or not np.isfinite(position).all() or not np.isfinite(orientation).all()
+                or np.linalg.norm(orientation) < 1e-8):
+            raise ValueError('Carrot reset requires a finite position and quaternion')
+        body = self._rb['carrot']
+        body.set_world_poses(position[None], (orientation/np.linalg.norm(orientation))[None])
+        zeros = np.zeros((1,3),dtype=np.float32)
+        body.set_velocities(linear_velocities=zeros, angular_velocities=zeros)
+        self._success_hold = 0
+
     def success(self):
         # Check occupied mesh vertices against the actual cavity with contact tolerance.
         pos, quat = self._rb['carrot'].get_world_poses()
@@ -635,4 +676,14 @@ class PiperVLAEnv:
         return inside
 
     def close(self, exit_code=0):
-        self.app.close(exit_code=exit_code)
+        import inspect
+        sys.stdout.flush()
+        sys.stderr.flush()
+        if 'exit_code' in inspect.signature(self.app.close).parameters:
+            self.app.close(exit_code=exit_code)
+        else:
+            # 5.1 fast shutdown always exits zero, and graceful extension teardown
+            # can hang in physics-only mode. Preserve failure status explicitly.
+            if exit_code:
+                os._exit(int(exit_code))
+            self.app.close()

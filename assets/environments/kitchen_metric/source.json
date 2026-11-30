@@ -1,0 +1,15 @@
+{
+  "type": "Procedural 3D kitchen authored for this project",
+  "generator": "isaac/appearance.py:kitchen_preview",
+  "room_size_m": [
+    5,
+    5.2,
+    2.7
+  ],
+  "units": "metres",
+  "up_axis": "Z",
+  "external_hdri_required": false,
+  "contains_robot": false,
+  "contains_table": false,
+  "physics_enabled": false
+}

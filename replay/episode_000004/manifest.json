@@ -1,0 +1,480 @@
+{
+  "appearance_version": "green_leaves_v2",
+  "episode_index": 4,
+  "hdf5": "episode_000004.hdf5",
+  "seed": 0,
+  "utc_start": "2026-11-30T06:53:04.847022+00:00",
+  "control_hz": 24,
+  "physics_hz": 240,
+  "transitions": 1231,
+  "observations": 1232,
+  "timing": "observation s_t before action u_t, then 10 physics steps to s_t+1",
+  "task": "Pick up the carrot with the right gripper and place it inside the basket.",
+  "numeric_complete": true,
+  "sensor_complete": false,
+  "git_commit": "9abd65409f34e0578ef3fa9478e2a71dd4dfe9cf",
+  "scene_parameters": {
+    "carrot_xy_m": [
+      0.18,
+      0.25
+    ],
+    "tray_xy_m": [
+      -0.1,
+      0.25
+    ],
+    "carrot_axis_world": [
+      1.0,
+      0.0,
+      0.0
+    ],
+    "carrot_yaw_deg": 0.0,
+    "seed": null,
+    "position_randomized": false,
+    "orientation_randomized": false,
+    "layout_source": "seeded_uniform",
+    "carrot_spawn_z_m": 0.740504708814578,
+    "carrot_rotation": [
+      [
+        0.03445574427373771,
+        0.9986411522958925,
+        -0.03909796193761706
+      ],
+      [
+        -0.9986411522958925,
+        0.035933478469847346,
+        0.03774432495342284
+      ],
+      [
+        0.03909796193761706,
+        0.03774432495342284,
+        0.9985222658038906
+      ]
+    ],
+    "carrot_axis_local": [
+      0.03445574427373754,
+      0.9986411522958927,
+      -0.039097961937617075
+    ]
+  },
+  "dof_names_by_side": {
+    "left": [
+      "joint1",
+      "joint2",
+      "joint3",
+      "joint4",
+      "joint5",
+      "joint6",
+      "thumb_j1",
+      "index_j1",
+      "middle_j1",
+      "little_j1",
+      "gripper_joint1",
+      "gripper_joint2",
+      "thumb_j2",
+      "index_j2",
+      "middle_j2",
+      "little_j2",
+      "thumb_j3",
+      "index_j3",
+      "little_j3"
+    ],
+    "right": [
+      "joint1",
+      "joint2",
+      "joint3",
+      "joint4",
+      "joint5",
+      "joint6",
+      "thumb_j1",
+      "index_j1",
+      "middle_j1",
+      "little_j1",
+      "gripper_joint1",
+      "gripper_joint2",
+      "thumb_j2",
+      "index_j2",
+      "middle_j2",
+      "little_j2",
+      "thumb_j3",
+      "index_j3",
+      "little_j3"
+    ]
+  },
+  "state_action_order": "left 6 arm radians, left closure, right 6 arm radians, right closure",
+  "closure_feedback": "least-squares projection of actual right hand joints onto two-segment gripper manifold; full actual hand qpos retained",
+  "action_semantics": "absolute joint position targets, gripper absolute closure 0=open 1=closed; no ALOHA sign/width adaptation",
+  "full_raw_joint_order": "left articulation dof_names then right articulation dof_names",
+  "effort_semantics": "get_dof_efforts: commanded actuator effort; get_dof_projected_joint_forces: solver feedback",
+  "rgb_provenance": "to be rendered at every recorded state with physics removed, no resimulation",
+  "collision_bounds_local": {
+    "/World/Arm_right/flange_link": [
+      [
+        -0.05078035593032839,
+        -0.026499949395656593,
+        4.4703481194563466e-10
+      ],
+      [
+        0.0506469793617725,
+        0.05985808372497561,
+        0.16517157196998594
+      ]
+    ],
+    "/World/Arm_right/SG100Bodies/thumb_link1": [
+      [
+        -0.010000099721193312,
+        -0.012305332563877334,
+        0.0009743239497766107
+      ],
+      [
+        0.033992933747529985,
+        0.015494667708813912,
+        0.03259357810020449
+      ]
+    ],
+    "/World/Arm_right/SG100Bodies/thumb_link2": [
+      [
+        -0.009640294127166299,
+        -0.00902566965669395,
+        0.004244332201778667
+      ],
+      [
+        0.036854058504104587,
+        0.053376723080873476,
+        0.033244334161281364
+      ]
+    ],
+    "/World/Arm_right/SG100Bodies/thumb_link3": [
+      [
+        -0.009953017346560955,
+        -0.009994270280003534,
+        3.8863023910096217e-10
+      ],
+      [
+        0.030334448441863057,
+        0.05175680667161943,
+        0.028753016144037025
+      ]
+    ],
+    "/World/Arm_right/SG100Bodies/index_link1": [
+      [
+        -0.015499999746680287,
+        -0.009968483820557593,
+        1.5944265351970803e-10
+      ],
+      [
+        0.012300000526010962,
+        0.035646948963403695,
+        0.038097660988569475
+      ]
+    ],
+    "/World/Arm_right/SG100Bodies/index_link2": [
+      [
+        -0.012994815595448015,
+        -0.009999999776482582,
+        0.0010000000474974235
+      ],
+      [
+        0.012994815595448015,
+        0.059999555349349976,
+        0.02999999932944772
+      ]
+    ],
+    "/World/Arm_right/SG100Bodies/index_link3": [
+      [
+        -0.013718416914343834,
+        -0.009957267902791486,
+        3.886304611455671e-10
+      ],
+      [
+        0.012998184189200401,
+        0.056456133723258986,
+        0.028753016144037247
+      ]
+    ],
+    "/World/Arm_right/SG100Bodies/middle_link1": [
+      [
+        -0.012994815595448017,
+        -0.00999999977648258,
+        0.0010000000474974235
+      ],
+      [
+        0.012994815595448017,
+        0.05999955534934997,
+        0.02999999932944772
+      ]
+    ],
+    "/World/Arm_right/SG100Bodies/middle_link2": [
+      [
+        -0.013718416914344052,
+        -0.0099572679027915,
+        3.8863046114529723e-10
+      ],
+      [
+        0.012998184189200176,
+        0.05645613372325897,
+        0.028753016144037247
+      ]
+    ],
+    "/World/Arm_right/SG100Bodies/little_link1": [
+      [
+        -0.020500000566244153,
+        -0.00994281470775605,
+        1.5944243147449598e-10
+      ],
+      [
+        0.009989774785935851,
+        0.035646948963403695,
+        0.03807821869850159
+      ]
+    ],
+    "/World/Arm_right/SG100Bodies/little_link2": [
+      [
+        -0.012994815595447793,
+        -0.009999999776482582,
+        0.001000000047497451
+      ],
+      [
+        0.012994815595448237,
+        0.059999555349349976,
+        0.029999999329447743
+      ]
+    ],
+    "/World/Arm_right/SG100Bodies/little_link3": [
+      [
+        -0.013718416914343837,
+        -0.009957267902791484,
+        3.8863046114556704e-10
+      ],
+      [
+        0.012998184189200405,
+        0.05645613372325898,
+        0.028753016144037243
+      ]
+    ],
+    "/World/Arm_left/flange_link": [
+      [
+        -0.050647191703319515,
+        -0.026499949395656808,
+        4.470348431706572e-10
+      ],
+      [
+        0.05078014358878138,
+        0.05985808372497537,
+        0.16517157196998594
+      ]
+    ],
+    "/World/Arm_left/SG100Bodies/thumb_link1": [
+      [
+        -0.033993031829595566,
+        -0.01230000052601099,
+        1.5944235161937923e-10
+      ],
+      [
+        0.009999999776482582,
+        0.01549999974668026,
+        0.03161925449967383
+      ]
+    ],
+    "/World/Arm_left/SG100Bodies/thumb_link2": [
+      [
+        -0.03649515658617017,
+        -0.010000004433095427,
+        0.0010000000474974513
+      ],
+      [
+        0.009999195113778142,
+        0.05240241065621379,
+        0.029999999329447746
+      ]
+    ],
+    "/World/Arm_left/SG100Bodies/thumb_link3": [
+      [
+        -0.03033444844186306,
+        -0.009994270280003537,
+        -3.886306832595541e-10
+      ],
+      [
+        0.009953017346560955,
+        0.05175680667161943,
+        0.028753016144037025
+      ]
+    ],
+    "/World/Arm_left/SG100Bodies/index_link1": [
+      [
+        -0.01230000052601096,
+        -0.009968483820557577,
+        1.5944243147931527e-10
+      ],
+      [
+        0.015499999746680286,
+        0.035646948963403716,
+        0.03809766098856926
+      ]
+    ],
+    "/World/Arm_left/SG100Bodies/index_link2": [
+      [
+        -0.012994815595448014,
+        -0.009999999776482596,
+        -0.029999999329447743
+      ],
+      [
+        0.012994815595448014,
+        0.05999955534934996,
+        -0.001000000047497451
+      ]
+    ],
+    "/World/Arm_left/SG100Bodies/index_link3": [
+      [
+        -0.013718416914343612,
+        -0.0099572679027915,
+        -0.028753016144037274
+      ],
+      [
+        0.012998184189200623,
+        0.05645613372325897,
+        3.8863043339002524e-10
+      ]
+    ],
+    "/World/Arm_left/SG100Bodies/middle_link1": [
+      [
+        -0.012994815595448017,
+        -0.00999999977648259,
+        -0.029999999329447746
+      ],
+      [
+        0.012994815595448017,
+        0.05999955534934998,
+        -0.0010000000474974513
+      ]
+    ],
+    "/World/Arm_left/SG100Bodies/middle_link2": [
+      [
+        -0.013718416914343832,
+        -0.009957267902791512,
+        -0.028753016144037247
+      ],
+      [
+        0.0129981841892004,
+        0.05645613372325895,
+        3.8863046114560096e-10
+      ]
+    ],
+    "/World/Arm_left/SG100Bodies/little_link1": [
+      [
+        -0.009989774785935879,
+        -0.009942814707756032,
+        1.5944243129256684e-10
+      ],
+      [
+        0.020500000566244125,
+        0.035646948963403716,
+        0.03807821869850158
+      ]
+    ],
+    "/World/Arm_left/SG100Bodies/little_link2": [
+      [
+        -0.012994815595447795,
+        -0.009999999776482575,
+        -0.0299999993294478
+      ],
+      [
+        0.01299481559544824,
+        0.05999955534934998,
+        -0.0010000000474975066
+      ]
+    ],
+    "/World/Arm_left/SG100Bodies/little_link3": [
+      [
+        -0.01371841691434361,
+        -0.0099572679027915,
+        -0.028753016144037247
+      ],
+      [
+        0.012998184189200622,
+        0.05645613372325897,
+        3.886304611457026e-10
+      ]
+    ]
+  },
+  "result": {
+    "termination": "operator_save",
+    "task_success": false,
+    "capture_source": "visionpro",
+    "operated_arms": "right",
+    "expert_strategy": "visionpro_biyi_hand_modes",
+    "hand_mode_events": [
+      {
+        "transition": 0,
+        "mode": 1
+      },
+      {
+        "transition": 391,
+        "mode": 3
+      },
+      {
+        "transition": 774,
+        "mode": 5
+      }
+    ],
+    "hand_mapping": {
+      "reference": "https://github.com/YSJHYX/AVP-SG100/tree/fc81a48a1812a32f89be146a791aaa1b19507c87",
+      "input": "calibrated canonical.index_flexion",
+      "canonical_to_default_model_signs": [
+        1.0,
+        1.0,
+        1.0,
+        -1.0,
+        1.0,
+        1.0,
+        -1.0,
+        1.0,
+        -1.0,
+        1.0,
+        1.0
+      ],
+      "calibration_sha256": "6b150f869f8fb4b2e3b249ba290caca1dc899d40c8daf868a5a392fa96d2e4b0",
+      "semantics_sha256": "0aeb23f9a2582e899a71aafdb36163b7e0f65f92f69519fcfa16c84d7a41771a",
+      "source_sha256": {
+        "sg100_teleop/tracking/avp_hand_adapter.py": "f331a355d06872e0692759c1006d8abe9d62a1bc5594792a4bb1070815b89987",
+        "sg100_teleop/tracking/avp_adapter.py": "e3b17ecc86f7dff574c7297df44db94b930a859c19b15caee55b1970cd9b7ba1",
+        "sg100_teleop/hand/hand_calibration.py": "b2959427c5501bad82157450b8300bfaa757bbdacee95cca906610e57c4cf914",
+        "sg100_teleop/retargeting/sg100_retargeter.py": "362ff58285a10aa46852a6b041256ac6002c4b9b023fcd5ec1e57850eef021bb",
+        "sg100_teleop/control/closure_conditioner.py": "b316c3dc3f008d2a3ff2d67884cbc646f8102ef581e0f064c248b5ac61eb2304"
+      }
+    },
+    "initial_hand_mode": 1,
+    "axis_yaw_deg": 0.0,
+    "translation_gain": 1.0,
+    "preview_pose": [
+      0.0,
+      0.7,
+      0.0,
+      0.0
+    ],
+    "tracking_hold_steps": 6,
+    "control_deadline_overruns": 1221,
+    "recording_wall_seconds": 107.24725961,
+    "control_source_sha256": {
+      "record_visionpro.py": "0be4c6d2447eccf54187ffa3ce5ea0b237029cdd1d2b762c24ac8fc53dbe9b3f",
+      "visionpro_preview.py": "c627b9267e8d274b625a56de1b49031e42840ffe1288af07022f1d05c04b2bc4",
+      "env.py": "3a8d971e6613af6b987c4f4dcdfb0eacccd63f3b9799d819b4bede11ae13f118",
+      "episode_capture.py": "ac63cb0c54d7d63d38746a503d32655a4d786aac7b7718627c572b0c321ef8df",
+      "gripper.py": "ab5469404f705c36109902cd3c2ebd4d6098539ba60c2b7e30b15814f6d96ea2",
+      "teleop_visionpro.py": "9dcbe60d5f8cc60556bd2346a4a9f702d898f53c6393177df3e9d577ae1cbac5",
+      "avp_bridge.py": "64af745f4726af5b017808e41cb8d5dd21fc8fa690b3689e0f83b1a62f2d36fc",
+      "avp_client.py": "e2e27a6c65a37bb4ed22cdafee683494d28b89c35539cb3bd0e5954dc38ed23e",
+      "piperx_ik.py": "d249dfa128a3453ff76e2b6888566fe26b05695a92bbc8476dfae94656c8091b",
+      "raw_writer.py": "18bc5398408ab7c790ae0f0c06d78eb5daa19895c0a60be506c69268a907315e"
+    }
+  },
+  "hand_mode_names": {
+    "1": "FREE",
+    "2": "HAND",
+    "3": "CLAW",
+    "5": "PINCH"
+  },
+  "full_hand_state": "raw/observations/qpos; joint names in dof_names_by_side",
+  "full_hand_action": "raw/actions/commanded_qpos; model radians",
+  "legacy_14d_projection": "Lossy projection onto the historical claw manifold; not a complete action/state for modes 1/2/3/5. Use full raw joints and per-action hand_mode.",
+  "hand_input": "Biyi calibrated finger features; modes 3/5 share index_flexion"
+}

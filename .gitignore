@@ -22,3 +22,6 @@ outputs/
 *.pyc
 
 datasets/
+
+# Superseded HDRI experiments; final kitchen is a self-contained metric 3D asset.
+assets/environments/kitchen_preview/

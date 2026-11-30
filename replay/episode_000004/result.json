@@ -1,0 +1,71 @@
+{
+  "termination": "operator_save",
+  "task_success": false,
+  "capture_source": "visionpro",
+  "operated_arms": "right",
+  "expert_strategy": "visionpro_biyi_hand_modes",
+  "hand_mode_events": [
+    {
+      "transition": 0,
+      "mode": 1
+    },
+    {
+      "transition": 391,
+      "mode": 3
+    },
+    {
+      "transition": 774,
+      "mode": 5
+    }
+  ],
+  "hand_mapping": {
+    "reference": "https://github.com/YSJHYX/AVP-SG100/tree/fc81a48a1812a32f89be146a791aaa1b19507c87",
+    "input": "calibrated canonical.index_flexion",
+    "canonical_to_default_model_signs": [
+      1.0,
+      1.0,
+      1.0,
+      -1.0,
+      1.0,
+      1.0,
+      -1.0,
+      1.0,
+      -1.0,
+      1.0,
+      1.0
+    ],
+    "calibration_sha256": "6b150f869f8fb4b2e3b249ba290caca1dc899d40c8daf868a5a392fa96d2e4b0",
+    "semantics_sha256": "0aeb23f9a2582e899a71aafdb36163b7e0f65f92f69519fcfa16c84d7a41771a",
+    "source_sha256": {
+      "sg100_teleop/tracking/avp_hand_adapter.py": "f331a355d06872e0692759c1006d8abe9d62a1bc5594792a4bb1070815b89987",
+      "sg100_teleop/tracking/avp_adapter.py": "e3b17ecc86f7dff574c7297df44db94b930a859c19b15caee55b1970cd9b7ba1",
+      "sg100_teleop/hand/hand_calibration.py": "b2959427c5501bad82157450b8300bfaa757bbdacee95cca906610e57c4cf914",
+      "sg100_teleop/retargeting/sg100_retargeter.py": "362ff58285a10aa46852a6b041256ac6002c4b9b023fcd5ec1e57850eef021bb",
+      "sg100_teleop/control/closure_conditioner.py": "b316c3dc3f008d2a3ff2d67884cbc646f8102ef581e0f064c248b5ac61eb2304"
+    }
+  },
+  "initial_hand_mode": 1,
+  "axis_yaw_deg": 0.0,
+  "translation_gain": 1.0,
+  "preview_pose": [
+    0.0,
+    0.7,
+    0.0,
+    0.0
+  ],
+  "tracking_hold_steps": 6,
+  "control_deadline_overruns": 1221,
+  "recording_wall_seconds": 107.24725961,
+  "control_source_sha256": {
+    "record_visionpro.py": "0be4c6d2447eccf54187ffa3ce5ea0b237029cdd1d2b762c24ac8fc53dbe9b3f",
+    "visionpro_preview.py": "c627b9267e8d274b625a56de1b49031e42840ffe1288af07022f1d05c04b2bc4",
+    "env.py": "3a8d971e6613af6b987c4f4dcdfb0eacccd63f3b9799d819b4bede11ae13f118",
+    "episode_capture.py": "ac63cb0c54d7d63d38746a503d32655a4d786aac7b7718627c572b0c321ef8df",
+    "gripper.py": "ab5469404f705c36109902cd3c2ebd4d6098539ba60c2b7e30b15814f6d96ea2",
+    "teleop_visionpro.py": "9dcbe60d5f8cc60556bd2346a4a9f702d898f53c6393177df3e9d577ae1cbac5",
+    "avp_bridge.py": "64af745f4726af5b017808e41cb8d5dd21fc8fa690b3689e0f83b1a62f2d36fc",
+    "avp_client.py": "e2e27a6c65a37bb4ed22cdafee683494d28b89c35539cb3bd0e5954dc38ed23e",
+    "piperx_ik.py": "d249dfa128a3453ff76e2b6888566fe26b05695a92bbc8476dfae94656c8091b",
+    "raw_writer.py": "18bc5398408ab7c790ae0f0c06d78eb5daa19895c0a60be506c69268a907315e"
+  }
+}

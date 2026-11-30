@@ -1,5 +1,7 @@
 # PiperX + SG100 胡萝卜抓放仿真
 
+当前跨机器交付：**[Episode 000004 厨房双相机回放完整命令](docs/EPISODE4_PORTABLE_REPLAY.md)**。本分支携带完整原始轨迹、三维厨房资产与贴图，支持高清 PNG 和断点续渲染，无需策略模型或重新采集。
+
 目标：右侧 PiperX 配 SG100 夹爪形态，抓取胡萝卜放入托盘并回位。左臂停泊。
 历史20条成功轨迹及两路32 SPP RGB均已完成，保留完整原始物理数据。当前按用户指定的新范围追加30条（编号000020～000049），采用0.98夹紧命令、试提和搬运滑移/转动监测，保持原放置高度；物理验收与图像导出完成分别记录。此前低位释放试验已排除并归档。训练格式转换由独立的piper-pi05-data-cleaning项目负责，π0.5训练尚未开始。
 
@@ -10,7 +12,9 @@
 
 ## 当前入口
 
-- `isaac/record_visionpro.py`：Vision Pro 低面数实时预览，1/2/3/5 切换 Biyi 手部模式，R 录制、S 保存纯物理轨迹；高精度 RGB 后续独立回放。双臂起始准备姿态统一。见 [Vision Pro 遥操数采](docs/VISIONPRO_TELEOP.md)。
+- 本机遥操：`../run_visionpro.sh --ip <头显IPv4> --arms left|right|both`，复用现有 Isaac/AVP 两个环境，不安装依赖。1/2/3/5 切换手型，C 建立零点，L 暂停控制并归位（继续录制）、Enter 恢复，R 录制、S 停止保存、Q 退出，全部按键在启动终端生效。
+
+- `isaac/record_visionpro.py`：上游会话和原始 episode 实现，本机通过统一遥操入口复用；高精度 RGB 后续独立回放。见 [Vision Pro 遥操数采](docs/VISIONPRO_TELEOP.md)。
 - `isaac/env.py`：PhysX 动力学环境，右臂 7 维动作。
 - `isaac/gripper.py`：唯一的右手姿态和开合映射，单位为模型关节弧度。
 - `isaac/rebuild_assets.py`：统一重建手爪、关节帧、质量惯量和视觉网格。
@@ -40,6 +44,17 @@ middle_j1 middle_j2 little_j1 little_j2 little_j3`。
 位置目标固定不代表物理角度绝对不变，必须检查实际反馈。
 
 ## 运行
+
+本机 Ubuntu / 现有 Isaac Sim 5.1 的静态场景入口（不安装依赖）：
+
+```bash
+../open_isaacsim.sh
+```
+
+该入口显示双臂、SG100、胡萝卜和托盘，保持 GUI 打开；这是 FK 静态布局，
+不运行抓取控制。也可用 `$ENV_PYTHON isaac/build_scene.py --gui`。
+静态验证图片默认输出到 `outputs/static_preview/`，不再依赖容器绝对路径。
+下述动力学导入/采集命令仍需另外验证 Isaac 5.1 API 兼容性，不能以静态展示代替抓取验收。
 
 在项目根目录执行。原始资产需在 `assets/local/` 和 `assets/objects/`。
 

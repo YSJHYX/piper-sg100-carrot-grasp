@@ -3,14 +3,22 @@
 从 config/scene_dual.json 移植：双臂连杆位姿用仓库 piperx_fk 计算后直写 USD，
 与 CPU 预览完全一致。输出 isaac/assets/scene_dual.usd + head/wrist 渲染验证。
 """
+import argparse
 import json
 import sys
 from pathlib import Path
 
 import numpy as np
 
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument('--gui', action='store_true', help='Keep the built static scene open in Isaac Sim')
+parser.add_argument('--skip-render', action='store_true', help='Skip head/wrist image validation')
+parser.add_argument('--output-dir', type=Path, default=Path(__file__).resolve().parents[1] / 'outputs/static_preview')
+args = parser.parse_args()
+args.output_dir.mkdir(parents=True, exist_ok=True)
+
 from isaacsim import SimulationApp
-app = SimulationApp({"headless": True})
+app = SimulationApp({"headless": not args.gui})
 
 import omni.usd
 import trimesh
@@ -172,8 +180,11 @@ for side in ('right', 'left'):
     if side == 'right':
         hand_vis = [(n, m) for n, m in hand_vis if n != 'sg100/base_link']
         base = trimesh.load_mesh(hdir / 'meshes/base_link.STL', process=False)
-        base = trimesh.intersections.slice_mesh_plane(  # 平面切割去后伸件，底面平整无锯齿
-            base, [0, 0, 1.0], [0, 0, 0.0005], cap=False)
+        # The face slicer preserves the same uncapped cut without importing
+        # optional Shapely (older installed trimesh imports it even with cap=False).
+        cut_vertices, cut_faces, _ = trimesh.intersections.slice_faces_plane(
+            base.vertices, base.faces, np.array([0, 0, 1.0]), np.array([0, 0, 0.0005]))
+        base = trimesh.Trimesh(vertices=cut_vertices, faces=cut_faces, process=False)
         from geometry import points as _gpts
         base.vertices = _gpts(hand_poses['base_link'], base.vertices)
         hand_vis.append(('sg100/base_trimmed', base))
@@ -230,6 +241,17 @@ print(f'保存验证: 总Mesh={total_meshes} 臂Mesh={arm_meshes}')
 assert arm_meshes > 10, '臂引用在保存后丢失!'
 
 # ---------- 10. 渲染验证 ----------
+if args.gui:
+    from isaacsim.core.utils.viewports import set_camera_view
+    set_camera_view(eye=[1.4, 1.6, 1.7], target=[0, 0, 0.8])
+    print('STATIC_SCENE_GUI_READY', flush=True)
+    while app.is_running():
+        app.update()
+    app.close()
+    sys.exit(0)
+if args.skip_render:
+    app.close()
+    sys.exit(0)
 import omni.replicator.core as rep
 from PIL import Image
 results = {}
@@ -242,7 +264,7 @@ for name, cam_path, res in (('head', '/World/Cam_head', (1280, 960)),
         rep.orchestrator.step(rt_subframes=24)
         app.update()
     data = np.array(ann.get_data())[..., :3]
-    Image.fromarray(data).save(f'/root/autodl-tmp/scene_{name}.png')
+    Image.fromarray(data).save(args.output_dir / f'scene_{name}.png')
     a = data.astype(float)
     orange = (((a[..., 0] > a[..., 2] + 25) & (a[..., 0] > 70)) | ((a[..., 1] > a[..., 2] + 15) & (a[..., 1] > 60))).mean()
     cool = ((a[..., 2] > a[..., 0] + 10) & (a[..., 2] > 80)).mean()

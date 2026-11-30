@@ -1,0 +1,45 @@
+{
+  "episode_index": 4,
+  "observations": 1232,
+  "transitions": 1231,
+  "control_hz": 24,
+  "physics_hz": 240,
+  "capture_source": "visionpro",
+  "data_origin": "Measured Isaac PhysX states driven by Vision Pro; recorded reset phases retained",
+  "files": {
+    "replay/episode_000004/control_config/hand_calibration.yaml": {
+      "bytes": 1495,
+      "sha256": "6b150f869f8fb4b2e3b249ba290caca1dc899d40c8daf868a5a392fa96d2e4b0"
+    },
+    "replay/episode_000004/control_config/hand_semantics.yaml": {
+      "bytes": 7511,
+      "sha256": "0aeb23f9a2582e899a71aafdb36163b7e0f65f92f69519fcfa16c84d7a41771a"
+    },
+    "replay/episode_000004/episode_000004.hdf5": {
+      "bytes": 12482834,
+      "sha256": "0e9229202ec4554d98150a47016db4baf3a44cb3923b79cd267a4adedd1f31a0"
+    },
+    "replay/episode_000004/manifest.json": {
+      "bytes": 12656,
+      "sha256": "dad636a43c007988485413969a76b2bc221cda51f72ba6941322e5dee6dce157"
+    },
+    "replay/episode_000004/result.json": {
+      "bytes": 2695,
+      "sha256": "4b863086d23d5463dd1bd79f67022bb2e6da98caf11f9653756631b3cf4a9236"
+    },
+    "replay/episode_000004/scene.usdc": {
+      "bytes": 61835120,
+      "sha256": "ba92898759d852d741a93d21b79c7add37d06549f54dfaad83ccc5d741d2b491"
+    },
+    "replay/episode_000004/scene_config.json": {
+      "bytes": 6451,
+      "sha256": "a707081e869a56f926dd3fd877f5af6c5b557877e8346abe878192b38e766d36"
+    },
+    "replay/episode_000004/trace.npz": {
+      "bytes": 1141314,
+      "sha256": "7609dc10b1e2f70b2751011fc1ec5b66ce67508d4eb16db11d05d4b8e5488e17"
+    }
+  },
+  "raw_files_unchanged": true,
+  "portable_asset_resolution": "isaac/replay_io.py relocates project texture paths in memory; raw scene is immutable"
+}

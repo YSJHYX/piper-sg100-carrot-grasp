@@ -81,11 +81,17 @@ def bake(side, dst):
     phys = dst / 'piper_x' / 'payloads' / 'Physics' / 'physics.usda'
     stage = Usd.Stage.Open(str(phys))
     assert stage, '打开 physics.usda 失败'
-    assert stage.GetPrimAtPath(FLANGE), f'physics.usda 无 {FLANGE} over 骨架'
+    flange_path = FLANGE if stage.GetPrimAtPath(FLANGE) else '/piper_x/flange_link'
+    assert stage.GetPrimAtPath(flange_path), f'physics.usda 无 flange_link'
+    flat_links = flange_path == '/piper_x/flange_link'
+    flange_world = np.asarray(UsdGeom.XformCache().GetLocalToWorldTransform(stage.GetPrimAtPath(flange_path))).T
     layer = stage.GetRootLayer()
 
     # Rebuild SG100, removing stale disabled colliders and old joint frames.
-    stage.RemovePrim(FLANGE + '/SG100')
+    stage.RemovePrim(flange_path + '/SG100')
+    if flat_links:
+        stage.RemovePrim('/piper_x/SG100Bodies')
+        stage.DefinePrim('/piper_x/SG100Bodies', 'Xform')
     for jp in list(stage.GetPrimAtPath('/piper_x/Physics').GetChildren()):
         if jp.GetName().startswith(('thumb_', 'index_', 'middle_', 'little_')):
             stage.RemovePrim(jp.GetPath())
@@ -96,7 +102,7 @@ def bake(side, dst):
               if not m.get('file').startswith('..')}  # 只取碰撞 STL，跳过 ../ 视觉网格
 
     # 掌基：并入 flange（无刚体 API）
-    palm = stage.DefinePrim(FLANGE + '/SG100', 'Xform')
+    palm = stage.DefinePrim(flange_path + '/SG100', 'Xform')
     xf = UsdGeom.Xformable(palm)
     xf.ClearXformOpOrder()
     xf.AddTranslateOp().Set(Gf.Vec3d(*map(float, T_FLANGE_HAND[:3, 3])))
@@ -104,7 +110,9 @@ def bake(side, dst):
     for k, g in enumerate(bodies['base_link']['geoms']):
         mesh = meshes[g['mesh']]
         if side == 'right':
-            mesh = trimesh.intersections.slice_mesh_plane(mesh, [0, 0, 1.0], [0, 0, 0.0005], cap=False)
+            v, f, _ = trimesh.intersections.slice_faces_plane(mesh.vertices, mesh.faces,
+                        np.array([0, 0, 1.0]), np.array([0, 0, 0.0005]))
+            mesh = trimesh.Trimesh(vertices=v, faces=f, process=False)
         add_mesh(stage, f'{palm.GetPath()}/geom_{k}', mesh, g, collide=True)
     spacer = trimesh.creation.cylinder(radius=0.023, height=SPACER_H, sections=32)
     add_mesh(stage, f'{palm.GetPath()}/spacer', spacer, {'pos': np.array([0, 0, -SPACER_H / 2]), 'quat': np.array([1., 0, 0, 0])}, collide=True)
@@ -120,12 +128,13 @@ def bake(side, dst):
         T_rel[:3, 3] = info['pos']
         T_rel[:3, :3] = Rotation.from_quat(np.roll(info['quat'], -1)).as_matrix()
         T = local[info['parent']] @ T_rel   # 法兰系累积（关节数学用，不写 xform）
-        parent_prim = palm if info['parent'] == 'base_link' else prims[info['parent']]
+        parent_prim = stage.GetPrimAtPath('/piper_x/SG100Bodies') if flat_links else (palm if info['parent'] == 'base_link' else prims[info['parent']])
         link = stage.DefinePrim(f'{parent_prim.GetPath()}/{name}', 'Xform')
         x = UsdGeom.Xformable(link)
         x.ClearXformOpOrder()
-        x.AddTranslateOp().Set(Gf.Vec3d(*map(float, T_rel[:3, 3])))
-        x.AddOrientOp().Set(quatf(T_rel[:3, :3]))
+        authored = flange_world @ T if flat_links else T_rel
+        x.AddTranslateOp().Set(Gf.Vec3d(*map(float, authored[:3, 3])))
+        x.AddOrientOp().Set(quatf(authored[:3, :3]))
         UsdPhysics.RigidBodyAPI.Apply(link)
         UsdPhysics.MassAPI.Apply(link)
         # Mass and inertia are copied from the MJCF inertial element.
@@ -147,7 +156,7 @@ def bake(side, dst):
     for child in [n for n, b in bodies.items() if b['parent'] == 'base_link']:
         add_finger(child)
 
-    flange_prim = stage.GetPrimAtPath(FLANGE)
+    flange_prim = stage.GetPrimAtPath(flange_path)
     for jname, parent, child, M, lo, hi in joint_specs:
         jp = UsdPhysics.RevoluteJoint.Define(stage, f'/piper_x/Physics/{jname}')
         UsdPhysics.DriveAPI.Apply(jp.GetPrim(), 'angular')  # Angular force drive with runtime tensor gains.
